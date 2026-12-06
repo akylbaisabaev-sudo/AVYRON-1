@@ -1,0 +1,32 @@
+node_modules/
+.expo/
+dist/
+dist-*/
+web-build/
+npm-debug.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
+.DS_Store
+*.pem
+.env
+.env.local
+
+# Local Netlify folder
+.netlify
+
+# Журналы с телефона
+crash.txt
+full-log.txt
+bugreport-*.zip
+
+# Архив для загрузки на GitHub
+_upload/
+_to_delete/
+
+_upload/
+_to_delete/
+СЕКРЕТЫ-*.txt

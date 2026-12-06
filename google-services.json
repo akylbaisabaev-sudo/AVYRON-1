@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "239006982977",
+    "project_id": "nova-52025",
+    "storage_bucket": "nova-52025.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:239006982977:android:fef57f64086df5ca8177c0",
+        "android_client_info": {
+          "package_name": "com.nova.messenger"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDkxAQz_TCNL4HK5oO1vOuK6ENEkL7au84"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

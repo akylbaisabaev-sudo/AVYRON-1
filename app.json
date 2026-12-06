@@ -1,0 +1,105 @@
+{
+  "expo": {
+    "name": "AVYRON",
+    "slug": "nova-messenger",
+    "version": "2.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "nova",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#090A16",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.nova.messenger"
+    },
+    "android": {
+      "package": "com.nova.messenger",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#090A16"
+      },
+      "softwareKeyboardLayoutMode": "resize",
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.ACCESS_NETWORK_STATE"
+      ],
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro",
+      "output": "single",
+      "name": "AVYRON Messenger",
+      "themeColor": "#090A16",
+      "backgroundColor": "#090A16"
+    },
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 180,
+          "resizeMode": "contain",
+          "backgroundColor": "#090A16"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "AVYRON запрашивает доступ к фото, чтобы вы могли отправлять изображения в чаты."
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "AVYRON использует микрофон для голосовых сообщений, видеокружков и звонков.",
+          "enableBackgroundRecording": false,
+          "enableBackgroundPlayback": false
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#7C5CFF",
+          "defaultChannel": "messages"
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "AVYRON использует камеру для видеокружков, фото и видеозвонков.",
+          "microphonePermission": "AVYRON использует микрофон для голосовых сообщений, видеокружков и звонков.",
+          "recordAudioAndroid": true
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "AVYRON использует геопозицию, чтобы вы могли отправить в чат своё местоположение.",
+          "isAndroidBackgroundLocationEnabled": false,
+          "isIosBackgroundLocationEnabled": false
+        }
+      ],
+      "expo-font",
+      "expo-asset",
+      "expo-secure-store"
+    ],
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/5f21939e-fb80-4278-bb7e-cbf5595c0d39"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "5f21939e-fb80-4278-bb7e-cbf5595c0d39"
+      }
+    },
+    "owner": "nova-messenger"
+  }
+}
