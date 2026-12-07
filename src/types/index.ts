@@ -161,6 +161,44 @@ export interface Game {
   updated_at: string;
 }
 
+/** Сводка игрока по одной игре (supabase/game_stats.sql). Рейтинг есть только в играх на двоих. */
+export interface GameStat {
+  user_id: string;
+  kind: GameKind;
+  played: number;
+  won: number;
+  lost: number;
+  drawn: number;
+  rating: number | null;
+  streak: number;
+  best_streak: number;
+}
+
+/** Итог партии для одного игрока: на сколько изменился рейтинг и какие достижения получены. */
+export interface GameResultRow {
+  game_id: string;
+  user_id: string;
+  kind: GameKind;
+  outcome: "win" | "loss" | "draw";
+  /** false: партия не пошла в зачёт (слишком короткая или слишком много партий с одним соперником) */
+  counted: boolean;
+  delta: number;
+  rating: number | null;
+  ach: string[];
+}
+
+/** Строка таблицы лидеров. */
+export interface LeaderRow {
+  place: number;
+  user_id: string;
+  display_name: string;
+  username: string;
+  avatar_url: string | null;
+  rating: number | null;
+  played: number;
+  won: number;
+}
+
 /** sent = ✓, delivered = ✓✓ (grey), read = ✓✓ (coloured), failed = не отправлено */
 export type MessageStatus = "sending" | "sent" | "delivered" | "read" | "failed";
 // sending — уходит на сервер; sent — принято сервером; delivered — устройство получателя подтвердило получение;

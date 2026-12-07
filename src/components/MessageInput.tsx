@@ -33,6 +33,7 @@ import { AttachPreviewSheet } from "./AttachPreviewSheet";
 import { CameraSheet } from "./CameraSheet";
 import { LocationSheet } from "./LocationSheet";
 import { GamePickerSheet } from "./GamePickerSheet";
+import { GameStatsSheet } from "./GameStatsSheet";
 import { ContactPickerSheet } from "./ContactPickerSheet";
 import { uuidv4 } from "../lib/uuid";
 import { useHotkey } from "../lib/hotkeys";
@@ -101,6 +102,7 @@ export const MessageInput = forwardRef<MessageInputHandle, Props>(({ onSend, onT
   const [locationOpen, setLocationOpen] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
   const [gameOpen, setGameOpen] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(false);
   const [inputHeight, setInputHeight] = useState(22);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
@@ -650,7 +652,13 @@ export const MessageInput = forwardRef<MessageInputHandle, Props>(({ onSend, onT
           setGameOpen(false);
           onStartGame?.(kind);
         }}
+        onOpenStats={() => {
+          setGameOpen(false);
+          // окно рейтинга открываем после закрытия выбора игры: два окна подряд на одном экране мешают друг другу
+          setTimeout(() => setStatsOpen(true), 260);
+        }}
       />
+      <GameStatsSheet visible={statsOpen} onClose={() => setStatsOpen(false)} />
     </View>
   );
 });

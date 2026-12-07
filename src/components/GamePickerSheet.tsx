@@ -17,6 +17,8 @@ interface Props {
   onPick: (kind: GameKind) => void;
   /** это групповой чат: мафия есть только в нём */
   group?: boolean;
+  /** открыть «Рейтинг и достижения» */
+  onOpenStats?: () => void;
 }
 
 type Filter = "all" | "duo" | "party";
@@ -29,7 +31,7 @@ const FILTERS: { key: Filter; label: string }[] = [
 const gamesWord = (n: number) => (n === 1 ? "игра" : n >= 2 && n <= 4 ? "игры" : "игр");
 
 /** Выбор игры для чата: большая карточка, фильтр «вдвоём / компанией», плитки игр и то, что скоро появится. */
-export const GamePickerSheet: React.FC<Props> = ({ visible, onClose, onPick, group = true }) => {
+export const GamePickerSheet: React.FC<Props> = ({ visible, onClose, onPick, group = true, onOpenStats }) => {
   const { c } = useTheme();
   const [filter, setFilter] = useState<Filter>("all");
   const ready = GAMES.filter((g) => g.ready && (group || !g.groupOnly));
@@ -46,9 +48,28 @@ export const GamePickerSheet: React.FC<Props> = ({ visible, onClose, onPick, gro
   return (
     <BottomSheet visible={visible} onClose={onClose} heightRatio={0.92}>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-        <Text maxFontSizeMultiplier={1.2} style={[styles.title, { color: c.text, fontFamily: FONT_DISPLAY }]}>
-          Играть
-        </Text>
+        <View style={styles.titleRow}>
+          <Text maxFontSizeMultiplier={1.2} style={[styles.title, { color: c.text, fontFamily: FONT_DISPLAY }]}>
+            Играть
+          </Text>
+          {!!onOpenStats && (
+            <PressableScale
+              scaleTo={0.96}
+              onPress={() => {
+                hapticTap();
+                onOpenStats();
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Рейтинг и достижения"
+              style={[styles.statsBtn, { backgroundColor: c.accentSoft }]}
+            >
+              <Ionicons name="trophy-outline" size={18} color={c.accent} />
+              <Text maxFontSizeMultiplier={1.2} style={{ color: c.accent, fontWeight: "700", fontSize: 14, marginLeft: 6 }}>
+                Рейтинг
+              </Text>
+            </PressableScale>
+          )}
+        </View>
         <Text style={{ color: c.textSecondary, fontSize: 14.5, lineHeight: 20, marginTop: 4 }}>Выберите игру и позовите собеседников прямо в чате</Text>
 
         <View style={styles.chips}>
@@ -153,6 +174,8 @@ export const GamePickerSheet: React.FC<Props> = ({ visible, onClose, onPick, gro
 
 const styles = StyleSheet.create({
   content: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 26 },
+  titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  statsBtn: { height: 40, paddingHorizontal: 14, borderRadius: 20, flexDirection: "row", alignItems: "center", justifyContent: "center" },
   title: { fontSize: 28, lineHeight: 34 },
   chips: { flexDirection: "row", gap: 8, marginTop: 18 },
   chip: { height: 44, paddingHorizontal: 18, borderRadius: 22, borderWidth: 1, alignItems: "center", justifyContent: "center", overflow: "hidden" },

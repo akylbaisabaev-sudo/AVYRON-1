@@ -48,3 +48,36 @@ export const randomFleet = (): number[][] => {
 
 /** Как выглядит последний выстрел для подписи над полем. */
 export type LastShot = { by: "h" | "g"; cell: number; res: "miss" | "hit" | "sunk" };
+
+/** Сколько кораблей каждой длины должно стоять: индекс = число палуб. */
+export const FLEET_COUNTS: Record<number, number> = { 4: 1, 3: 2, 2: 3, 1: 4 };
+export const FLEET_SIZE = FLEET.length;
+
+/** Сколько кораблей каждой длины ещё не поставлено. */
+export const remainingShips = (ships: number[][]): Record<number, number> => {
+  const left: Record<number, number> = { ...FLEET_COUNTS };
+  for (const s of ships) left[s.length] = Math.max(0, (left[s.length] ?? 0) - 1);
+  return left;
+};
+
+/** Клетки корабля длиной len, начиная с клетки cell, вправо или вниз. Если корабль не помещается, сдвигаем его от края. */
+export const shipAt = (len: number, cell: number, horizontal: boolean): number[] => {
+  let r = Math.floor(cell / SIZE);
+  let c = cell % SIZE;
+  if (horizontal) c = Math.min(c, SIZE - len);
+  else r = Math.min(r, SIZE - len);
+  return Array.from({ length: len }, (_, k) => (horizontal ? r * SIZE + c + k : (r + k) * SIZE + c));
+};
+
+/** Можно ли поставить такой корабль: не на другой корабль и не вплотную к нему (даже углом). */
+export const canPlaceShip = (ships: number[][], cells: number[]): boolean => {
+  const taken: boolean[] = new Array(SIZE * SIZE).fill(false);
+  for (const s of ships) for (const cell of s) taken[cell] = true;
+  return !cells.some((cell) => crowded(taken, cell));
+};
+
+/** Корабль, которому принадлежит клетка (или -1). */
+export const shipIndexAt = (ships: number[][], cell: number): number => ships.findIndex((s) => s.includes(cell));
+
+/** Стоит ли корабль горизонтально (однопалубный считаем горизонтальным). */
+export const isHorizontal = (ship: number[]): boolean => ship.length < 2 || ship[1] - ship[0] === 1;

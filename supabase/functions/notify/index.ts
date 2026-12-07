@@ -236,6 +236,10 @@ Deno.serve(async (req) => {
         note = started ? "игра началась, ваш ход" : "ваш ход";
         targets = [g.turn];
       } else return json({ sent: 0 });
+    } else if (g.status === "playing" && g.kind === "chess" && g.state?.dr === me.id) {
+      // шахматы: человек предложил ничью (предложение лежит в state.dr)
+      note = "предлагает ничью";
+      targets = others;
     } else if (g.status === "playing" && others.includes(g.turn)) {
       const placing = g.kind === "battleship" && g.state?.phase === "placing";
       if (placing) note = g.move_no === 0 ? "соперник принял игру, расставьте корабли" : "соперник расставил корабли";

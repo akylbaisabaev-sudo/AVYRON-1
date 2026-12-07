@@ -49,6 +49,7 @@ const CHESS_DRAW: Record<string, string> = {
   material: "Ничья: не хватает фигур для мата",
   fifty: "Ничья: 50 ходов без взятий и пешек",
   repetition: "Ничья: позиция повторилась трижды",
+  agreed: "Ничья по согласию",
 };
 
 /** Короткая строка о состоянии игры для карточки в чате и шапки экрана. */
@@ -109,6 +110,9 @@ export const gameStatusText = (g: Game | null, myId?: string): { text: string; t
       return { text: iAmPlayer ? text : `Идёт мафия · ${text}`, tone: "neutral" };
     }
     if (!iAmPlayer) return { text: "Идёт игра", tone: "neutral" };
+    if (g.kind === "chess" && g.state?.dr) {
+      return g.state.dr === myId ? { text: "Вы предложили ничью", tone: "neutral" } : { text: "Соперник предлагает ничью", tone: "mine" };
+    }
     if (g.kind === "chess" && g.state?.chk) return g.turn === myId ? { text: "Шах! Ваш ход", tone: "mine" } : { text: "Шах сопернику", tone: "neutral" };
     return g.turn === myId ? { text: "Ваш ход", tone: "mine" } : { text: isPartyKind(g.kind) ? "Ход другого игрока" : "Ход соперника", tone: "neutral" };
   }

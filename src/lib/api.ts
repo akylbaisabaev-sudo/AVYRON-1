@@ -1,5 +1,5 @@
 import { isSupabaseConfigured, supabase } from "./supabase";
-import { AdminReport, AdminStats, AdminUser, BlockedUser, Chat, DeviceRecord, ForwardedFrom, Game, GameKind, Message, PremiumTier, Profile, ReportReason, ReportStatus, ReportTarget, Story, StoryMedia } from "../types";
+import { AdminReport, AdminStats, AdminUser, BlockedUser, Chat, DeviceRecord, ForwardedFrom, Game, GameKind, GameResultRow, GameStat, LeaderRow, Message, PremiumTier, Profile, ReportReason, ReportStatus, ReportTarget, Story, StoryMedia } from "../types";
 import { BanStatus } from "./device";
 import { DEMO_CONTACTS, DEMO_USER } from "./mockData";
 
@@ -854,6 +854,35 @@ export const gameMyFleet = async (id: string): Promise<number[][] | null> => {
 export const gameMove = (id: string, move: Record<string, unknown>) => gameRpc("game_move", { _id: id, _move: move });
 export const gameResign = (id: string) => gameRpc("game_resign", { _id: id });
 export const gameCancel = (id: string) => gameRpc("game_cancel", { _id: id });
+/** Шахматы: ничья по согласию. offer — предложить, accept — принять, decline — отклонить, cancel — забрать своё предложение. */
+export const gameDraw = (id: string, action: "offer" | "accept" | "decline" | "cancel") => gameRpc("game_draw", { _id: id, _action: action });
+
+// Рейтинг и достижения (supabase/game_stats.sql). Если файл ещё не выполнен на сервере, вместо ошибки получаем пустой ответ.
+export const gameStatsOf = async (userIds: string[]): Promise<GameStat[]> => {
+  if (!isSupabaseConfigured || userIds.length === 0) return [];
+  const { data, error } = await supabase.from("game_stats").select("*").in("user_id", userIds);
+  if (error) return [];
+  return (data as GameStat[]) || [];
+};
+export const gameAchievementsOf = async (userId: string): Promise<string[]> => {
+  if (!isSupabaseConfigured) return [];
+  const { data, error } = await supabase.from("game_achievements").select("code").eq("user_id", userId);
+  if (error) return [];
+  return ((data as { code: string }[]) || []).map((r) => r.code);
+};
+export const gameResultOf = async (gameId: string, userId: string): Promise<GameResultRow | null> => {
+  if (!isSupabaseConfigured) return null;
+  const { data, error } = await supabase.from("game_results").select("*").eq("game_id", gameId).eq("user_id", userId).maybeSingle();
+  if (error) return null;
+  return (data as GameResultRow | null) || null;
+};
+/** Таблица лидеров: вид игры или null («все игры»: по числу побед). */
+export const gameLeaderboard = async (kind: GameKind | null, limit = 30): Promise<LeaderRow[]> => {
+  if (!isSupabaseConfigured) return [];
+  const { data, error } = await supabase.rpc("game_leaderboard", { _kind: kind, _limit: limit });
+  if (error) return [];
+  return (data as LeaderRow[]) || [];
+};
 /** Игры для компании: создатель начинает игру, когда все собрались. */
 export const partyStart = (id: string) => gameRpc("party_start", { _id: id });
 /** Исключить игрока, который долго не ходит (сервер сам проверяет, что прошло полторы минуты). */

@@ -573,7 +573,7 @@ declare
   _state jsonb;
   _i int; _c int; _dr int; _dc int; _nr int; _nc int; _idx int;
   _from int; _to int; _promo text; _white boolean; _piece text; _st record; _newlm int[]; _kingsq int;
-  _chk boolean; _hm int; _fm int; _rep jsonb; _rkey text; _cnt int; _why text;
+  _chk boolean; _hm int; _fm int; _rep jsonb; _rkey text; _cnt int; _why text; _cap boolean; _san text;
 begin
   if _me is null then raise exception 'not authenticated'; end if;
   select * into _g from public.games where id = _id for update;
@@ -756,10 +756,25 @@ begin
       _why := 'repetition';
     end if;
 
+    -- запись хода в длинной нотации: Ng1-f3, e2-e4, Qd1xd8+, O-O, e7-e8=Q#
+    _cap := substr(_b, _to + 1, 1) <> '.' or (upper(_piece) = 'P' and (_from % 8) <> (_to % 8));
+    _san := case
+              when upper(_piece) = 'K' and abs(_to - _from) = 2 then case when _to > _from then 'O-O' else 'O-O-O' end
+              else (case when upper(_piece) = 'P' then '' else upper(_piece) end)
+                   || chr(97 + _from % 8) || (8 - _from / 8)::text
+                   || (case when _cap then 'x' else '-' end)
+                   || chr(97 + _to % 8) || (8 - _to / 8)::text
+                   || (case when _promo <> '' then '=' || upper(_promo) else '' end)
+            end
+            || (case when _why = 'mate' then '#' when _chk then '+' else '' end);
+
+    -- предложение ничьей снимается любым ходом (его не приняли), поэтому в новое состояние оно не попадает
     _state := jsonb_build_object(
       'b', _st.nb, 'c', _st.ncastle, 'ep', _st.nep, 'hm', _hm, 'fm', _fm,
       'lm', to_jsonb(coalesce(_newlm, '{}'::int[])), 'chk', _chk, 'rep', _rep,
-      'last', jsonb_build_object('f', _from, 't', _to));
+      'last', jsonb_build_object('f', _from, 't', _to),
+      'mv', coalesce(_g.state -> 'mv', '[]'::jsonb) || to_jsonb(_san),
+      'dn', coalesce(_g.state -> 'dn', '{}'::jsonb));
 
     if _why is null then
       update public.games
@@ -778,6 +793,71 @@ begin
     end if;
   else
     raise exception 'Эта игра скоро появится' using errcode = 'P0001';
+  end if;
+  return _g;
+end $$;
+
+-- Шахматы: ничья по согласию.
+--   offer   — предложить ничью (не больше трёх раз за партию с каждой стороны);
+--   accept  — принять предложение соперника: партия заканчивается вничью;
+--   decline — отклонить предложение соперника;
+--   cancel  — забрать своё предложение.
+-- Предложение лежит в state.dr (кто предложил); любой ход его снимает.
+create or replace function public.game_draw(_id uuid, _action text)
+returns public.games language plpgsql security definer set search_path = public as $$
+declare
+  _me    uuid := auth.uid();
+  _g     public.games;
+  _dr    text;
+  _times int;
+begin
+  if _me is null then raise exception 'not authenticated'; end if;
+  select * into _g from public.games where id = _id for update;
+  if not found or not public.is_chat_member(_g.chat_id) then
+    raise exception 'Игра не найдена' using errcode = 'P0001';
+  end if;
+  if _g.kind <> 'chess' then
+    raise exception 'В этой игре ничью предлагать нельзя' using errcode = 'P0001';
+  end if;
+  if _me is distinct from _g.host_id and _me is distinct from _g.guest_id then
+    raise exception 'Вы не участвуете в этой игре' using errcode = 'P0001';
+  end if;
+  if _g.status <> 'playing' then return _g; end if;
+  _dr := _g.state ->> 'dr';
+
+  if _action = 'offer' then
+    if _dr is not null then
+      if _dr = _me::text then return _g; end if;   -- повторное нажатие
+      raise exception 'Соперник уже предложил ничью: примите её или отклоните' using errcode = 'P0001';
+    end if;
+    _times := coalesce((_g.state -> 'dn' ->> _me::text)::int, 0);
+    if _times >= 3 then
+      raise exception 'Ничью можно предложить не больше трёх раз за партию' using errcode = 'P0001';
+    end if;
+    update public.games
+       set state = jsonb_set(jsonb_set(state, '{dr}', to_jsonb(_me::text)), '{dn}',
+                             coalesce(state -> 'dn', '{}'::jsonb) || jsonb_build_object(_me::text, _times + 1)),
+           move_no = move_no + 1, updated_at = now()
+     where id = _id returning * into _g;
+  elsif _action = 'accept' then
+    if _dr is null or _dr = _me::text then
+      raise exception 'Нет предложения ничьей от соперника' using errcode = 'P0001';
+    end if;
+    update public.games
+       set status = 'finished', result = 'draw', winner = null, turn = null,
+           state = (state - 'dr') || jsonb_build_object('why', 'agreed'),
+           move_no = move_no + 1, updated_at = now()
+     where id = _id returning * into _g;
+  elsif _action in ('decline', 'cancel') then
+    if _dr is null then return _g; end if;
+    if (_action = 'decline' and _dr = _me::text) or (_action = 'cancel' and _dr <> _me::text) then
+      raise exception 'Так сделать нельзя' using errcode = 'P0001';
+    end if;
+    update public.games
+       set state = state - 'dr', move_no = move_no + 1, updated_at = now()
+     where id = _id returning * into _g;
+  else
+    raise exception 'Неизвестное действие' using errcode = 'P0001';
   end if;
   return _g;
 end $$;
@@ -3244,6 +3324,7 @@ revoke all on function public.game_move(uuid, jsonb)   from public, anon;
 revoke all on function public.game_place(uuid, jsonb)  from public, anon;
 revoke all on function public.game_resign(uuid)        from public, anon;
 revoke all on function public.game_cancel(uuid)        from public, anon;
+revoke all on function public.game_draw(uuid, text)  from public, anon;
 revoke all on function public.party_min(text), public.party_max(text), public.jarr_text(jsonb), public.jarr_int(jsonb), public.jarr_uuid(jsonb),
   public.arr_shuffle(text[]), public.arr_remove_one(text[], text), public.uno_deck(), public.uno_can(text, text, text),
   public.uno_hand(uuid, uuid), public.uno_put(uuid, uuid, text[], text), public.uno_deckn(uuid), public.uno_take(uuid, int),
@@ -3259,3 +3340,4 @@ grant execute on function public.game_move(uuid, jsonb)  to authenticated;
 grant execute on function public.game_place(uuid, jsonb) to authenticated;
 grant execute on function public.game_resign(uuid)       to authenticated;
 grant execute on function public.game_cancel(uuid)       to authenticated;
+grant execute on function public.game_draw(uuid, text) to authenticated;

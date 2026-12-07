@@ -17,6 +17,8 @@ import { RaceArena } from "./RaceArena";
 import { PoolArena } from "./PoolArena";
 import { StoryArena } from "./StoryArena";
 import { PartyPlayers } from "./PartyPlayers";
+import { GameLobby } from "./GameLobby";
+import { GameResultCard } from "./GameResultCard";
 import * as api from "../lib/api";
 import { publishGame, refreshGame, useGame } from "../lib/gameStore";
 import { gameIsOver, gameMeta, gamePlayers, gameStatusText, isPartyKind } from "../lib/games";
@@ -229,9 +231,13 @@ const GameBody: React.FC<Omit<Props, "gameId"> & { gameId: string }> = ({ gameId
         </View>
       ) : (
         <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+          {game.status === "waiting" ? (
+            <GameLobby game={game} nameOf={nameOf} avatarOf={avatarOf} />
+          ) : (
+          <>
           {party ? (
             // в мафии после старта игроки показаны в самой арене (кто жив, роли, голоса)
-            (game.kind === "mafia" || game.kind === "pool") && game.status !== "waiting" ? null : <PartyPlayers game={game} nameOf={nameOf} avatarOf={avatarOf} />
+            game.kind === "mafia" || game.kind === "pool" ? null : <PartyPlayers game={game} nameOf={nameOf} avatarOf={avatarOf} />
           ) : (
             <View style={styles.players}>
               {player(game.host_id, ttt ? "X" : chess ? "W" : undefined)}
@@ -240,7 +246,15 @@ const GameBody: React.FC<Omit<Props, "gameId"> & { gameId: string }> = ({ gameId
             </View>
           )}
 
-          {!(game.kind === "mafia" && game.status === "playing") && (
+          {game.status === "finished" && iAmPlayer && !!myId ? (
+            <GameResultCard
+              game={game}
+              myId={myId}
+              text={party && game.kind !== "mafia" && game.kind !== "story" && !!game.winner && game.winner !== myId ? `Победил(а) ${nameOf(game.winner)}` : st.text}
+              tone={st.tone}
+            />
+          ) : (
+          !(game.kind === "mafia" && game.status === "playing") && (
           <View style={[styles.banner, { backgroundColor: c.surfaceAlt }]}>
             <Text maxFontSizeMultiplier={1.2} style={{ color: toneColor, fontWeight: "700", fontSize: 16 }}>
               {game.kind === "mafia"
@@ -254,6 +268,7 @@ const GameBody: React.FC<Omit<Props, "gameId"> & { gameId: string }> = ({ gameId
                 : st.text}
             </Text>
           </View>
+          )
           )}
 
           {game.kind === "battleship" ? (
@@ -310,6 +325,9 @@ const GameBody: React.FC<Omit<Props, "gameId"> & { gameId: string }> = ({ gameId
                 );
               })}
             </View>
+          )}
+
+          </>
           )}
 
           {!!err && <Text style={{ color: c.danger, textAlign: "center", marginTop: 14, paddingHorizontal: 20 }}>{err}</Text>}

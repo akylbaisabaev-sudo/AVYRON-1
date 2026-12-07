@@ -1,11 +1,12 @@
-import React, { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
-import { MaterialCommunityIcons } from "@expo/vector-icons";
+import React, { useEffect, useRef, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { Game } from "../types";
 import { useTheme } from "../theme/ThemeContext";
 import * as api from "../lib/api";
 import { DARK_SQ, isPromotion, isWhitePiece, LIGHT_SQ, movesFrom, PIECE_ICON, pieceLabel, squareName, START_BOARD } from "../lib/chess";
 import { hapticTap } from "../lib/haptics";
+import { PressableScale } from "./PressableScale";
 
 interface Props {
   game: Game;
@@ -26,6 +27,36 @@ const Piece: React.FC<{ p: string; size: number }> = ({ p, size }) => {
       {/* у белых фигур тёмный контур: два одинаковых значка, нижний чуть больше */}
       {white && <MaterialCommunityIcons name={name} size={size + 5} color={INK} style={{ position: "absolute" }} />}
       <MaterialCommunityIcons name={name} size={size} color={white ? "#fff" : INK} />
+    </View>
+  );
+};
+
+/** Список ходов под доской: пары «номер, ход белых, ход чёрных». Всегда прокручен к последнему ходу. */
+const MoveList: React.FC<{ moves: string[]; width: number }> = ({ moves, width }) => {
+  const { c } = useTheme();
+  const ref = useRef<ScrollView>(null);
+  const pairs: { n: number; w: string; b?: string }[] = [];
+  for (let i = 0; i < moves.length; i += 2) pairs.push({ n: i / 2 + 1, w: moves[i], b: moves[i + 1] });
+  const lastIdx = moves.length - 1;
+  return (
+    <View style={{ width, marginTop: 10 }} accessibilityLabel={`Ходы партии: ${moves.join(", ")}`}>
+      <ScrollView ref={ref} horizontal showsHorizontalScrollIndicator={false} onContentSizeChange={() => ref.current?.scrollToEnd({ animated: true })} contentContainerStyle={{ gap: 6 }}>
+        {pairs.map((p, i) => (
+          <View key={p.n} style={[styles.pair, { backgroundColor: c.surfaceAlt }]}>
+            <Text allowFontScaling={false} style={{ color: c.textMuted, fontSize: 12, fontWeight: "700", marginRight: 6 }}>
+              {p.n}.
+            </Text>
+            <Text allowFontScaling={false} style={[styles.mv, { color: i * 2 === lastIdx ? c.accent : c.text }]}>
+              {p.w}
+            </Text>
+            {!!p.b && (
+              <Text allowFontScaling={false} style={[styles.mv, { color: i * 2 + 1 === lastIdx ? c.accent : c.text, marginLeft: 8 }]}>
+                {p.b}
+              </Text>
+            )}
+          </View>
+        ))}
+      </ScrollView>
     </View>
   );
 };
@@ -141,6 +172,14 @@ export const ChessArena: React.FC<Props> = ({ game, myId, busy, run }) => {
   }
 
   const myColorWhite = iAmHost;
+  const moves: string[] = Array.isArray(s.mv) ? s.mv.filter((m: unknown) => typeof m === "string") : [];
+  const dr: string | undefined = typeof s.dr === "string" ? s.dr : undefined;
+  const offersLeft = 3 - (Number(s.dn?.[myId || ""]) || 0);
+  const canDraw = game.status === "playing" && iAmPlayer;
+  const act = (action: "offer" | "accept" | "decline" | "cancel") => {
+    hapticTap();
+    run(() => api.gameDraw(game.id, action));
+  };
   return (
     <View style={{ alignItems: "center" }}>
       <View style={{ width: size, height: size, borderRadius: 6, overflow: "hidden" }}>
@@ -167,16 +206,65 @@ export const ChessArena: React.FC<Props> = ({ game, myId, busy, run }) => {
           </Pressable>
         )}
       </View>
-      {!!last && (
-        <Text maxFontSizeMultiplier={1.2} style={{ color: c.textMuted, fontSize: 13, marginTop: 10 }}>
-          Последний ход: {squareName(last.f)} → {squareName(last.t)}
-        </Text>
+      {moves.length > 0 ? (
+        <MoveList moves={moves} width={size} />
+      ) : (
+        !!last && (
+          <Text maxFontSizeMultiplier={1.2} style={{ color: c.textMuted, fontSize: 13, marginTop: 10 }}>
+            Последний ход: {squareName(last.f)} → {squareName(last.t)}
+          </Text>
+        )
+      )}
+      {canDraw && !!dr && dr !== myId && (
+        <View style={[styles.draw, { width: size, backgroundColor: c.accentSoft, borderColor: c.accent }]}>
+          <Ionicons name="hand-left-outline" size={20} color={c.accent} />
+          <Text maxFontSizeMultiplier={1.2} style={{ color: c.text, fontWeight: "700", fontSize: 14.5, flex: 1, marginLeft: 8 }}>
+            Соперник предлагает ничью
+          </Text>
+          <PressableScale onPress={() => act("accept")} disabled={busy} scaleTo={0.96} accessibilityLabel="Принять ничью" style={[styles.drawBtn, { backgroundColor: c.accent }]}>
+            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 13.5 }}>Принять</Text>
+          </PressableScale>
+          <PressableScale onPress={() => act("decline")} disabled={busy} scaleTo={0.96} accessibilityLabel="Отклонить ничью" style={[styles.drawBtn, { backgroundColor: c.surfaceAlt, marginLeft: 6 }]}>
+            <Text style={{ color: c.text, fontWeight: "700", fontSize: 13.5 }}>Нет</Text>
+          </PressableScale>
+        </View>
+      )}
+      {canDraw && !!dr && dr === myId && (
+        <View style={[styles.draw, { width: size, backgroundColor: c.surfaceAlt, borderColor: "transparent" }]}>
+          <Ionicons name="time-outline" size={20} color={c.textSecondary} />
+          <Text maxFontSizeMultiplier={1.2} style={{ color: c.textSecondary, fontWeight: "600", fontSize: 14, flex: 1, marginLeft: 8 }}>
+            Вы предложили ничью. Ждём ответ
+          </Text>
+          <PressableScale onPress={() => act("cancel")} disabled={busy} scaleTo={0.96} accessibilityLabel="Отозвать предложение ничьей" style={[styles.drawBtn, { backgroundColor: c.surface }]}>
+            <Text style={{ color: c.text, fontWeight: "700", fontSize: 13.5 }}>Отозвать</Text>
+          </PressableScale>
+        </View>
+      )}
+      {canDraw && !dr && (
+        <PressableScale
+          onPress={() => act("offer")}
+          disabled={busy || offersLeft <= 0}
+          scaleTo={0.97}
+          accessibilityLabel="Предложить ничью"
+          containerStyle={{ width: size, marginTop: 12 }}
+          style={[styles.offer, { backgroundColor: c.surfaceAlt, opacity: offersLeft <= 0 ? 0.5 : 1 }]}
+        >
+          <Ionicons name="hand-left-outline" size={18} color={c.text} />
+          <Text maxFontSizeMultiplier={1.2} style={{ color: c.text, fontWeight: "700", fontSize: 14.5, marginLeft: 8 }}>
+            {offersLeft <= 0 ? "Предложения ничьей закончились" : "Предложить ничью"}
+          </Text>
+        </PressableScale>
       )}
     </View>
   );
 };
 
 const styles = StyleSheet.create({
+  pair: { flexDirection: "row", alignItems: "center", paddingHorizontal: 10, height: 32, borderRadius: 10 },
+  mv: { fontSize: 13.5, fontWeight: "700" },
+  draw: { flexDirection: "row", alignItems: "center", marginTop: 12, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 14, borderWidth: 1 },
+  drawBtn: { height: 34, paddingHorizontal: 12, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  offer: { height: 44, borderRadius: 14, flexDirection: "row", alignItems: "center", justifyContent: "center" },
   coord: { position: "absolute", fontSize: 9, fontWeight: "700", includeFontPadding: false },
   promoBack: { backgroundColor: "rgba(0,0,0,0.55)", alignItems: "center", justifyContent: "center" },
   promoBox: { paddingHorizontal: 14, paddingVertical: 12, borderRadius: 16, alignItems: "center" },

@@ -1,13 +1,12 @@
 import React, { useEffect, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, useWindowDimensions, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
 import { Game } from "../types";
 import { useTheme } from "../theme/ThemeContext";
 import { BattleBoard } from "./BattleBoard";
 import { GradientButton } from "./GradientButton";
-import { PressableScale } from "./PressableScale";
+import { FleetEditor } from "./FleetEditor";
 import * as api from "../lib/api";
-import { LastShot, randomFleet } from "../lib/battleship";
+import { FLEET_SIZE, LastShot, randomFleet } from "../lib/battleship";
 import { hapticTap } from "../lib/haptics";
 
 interface Props {
@@ -79,28 +78,17 @@ export const BattleshipArena: React.FC<Props> = ({ game, myId, busy, run, nameOf
     }
     if (!readyMe) {
       return (
-        <View style={{ alignItems: "center" }}>
-          {label("Ваши корабли")}
-          <BattleBoard size={big} ships={draft} />
-          <Text style={{ color: c.textSecondary, textAlign: "center", marginTop: 10, maxWidth: 320 }}>
-            Корабли расставлены случайно. Не нравится — нажмите «Перемешать».
-          </Text>
-          <View style={styles.row}>
-            <PressableScale
-              onPress={() => {
-                hapticTap();
-                setDraft(randomFleet());
-              }}
-              scaleTo={0.97}
-              disabled={busy}
-              accessibilityLabel="Перемешать корабли"
-              style={[styles.shuffle, { backgroundColor: c.surfaceAlt }]}
-            >
-              <Ionicons name="shuffle" size={20} color={c.text} />
-              <Text style={{ color: c.text, fontWeight: "700", fontSize: 15, marginLeft: 8 }}>Перемешать</Text>
-            </PressableScale>
-            <GradientButton title="Готов к бою" icon="checkmark" loading={busy} onPress={() => run(() => api.gamePlace(game.id, draft))} style={{ flex: 1 }} />
-          </View>
+        <View style={{ alignItems: "center", alignSelf: "stretch" }}>
+          {label("Расставьте корабли")}
+          <FleetEditor size={big} ships={draft} onChange={setDraft} disabled={busy} />
+          <GradientButton
+            title={draft.length === FLEET_SIZE ? "Готов к бою" : `Осталось поставить: ${FLEET_SIZE - draft.length}`}
+            icon="checkmark"
+            disabled={draft.length !== FLEET_SIZE}
+            loading={busy}
+            onPress={() => run(() => api.gamePlace(game.id, draft))}
+            style={{ alignSelf: "stretch", marginTop: 14 }}
+          />
         </View>
       );
     }
@@ -154,7 +142,5 @@ export const BattleshipArena: React.FC<Props> = ({ game, myId, busy, run, nameOf
 };
 
 const styles = StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 14, alignSelf: "stretch" },
-  shuffle: { height: 50, borderRadius: 14, paddingHorizontal: 16, flexDirection: "row", alignItems: "center", justifyContent: "center" },
   lastLine: { fontSize: 15, fontWeight: "700", marginBottom: 6, textAlign: "center" },
 });
