@@ -74,6 +74,7 @@ export const attachmentLabel = (atts?: Attachment[] | null): string => {
   if (a.type === "contact") return `👤 Контакт${more}`;
   if (a.type === "location") return `📍 Геопозиция${more}`;
   if (a.type === "game") return `🎮 ${a.name || "Игра"}${more}`;
+  if (a.type === "watch") return `🎬 Смотрим вместе${more}`;
   return `📎 ${a.name || "Файл"}${more}`;
 };
 

@@ -113,7 +113,7 @@ export type ChatType = "direct" | "group" | "channel" | "saved";
 export interface Attachment {
   id: string;
   /** contact и location — «карточки»: файла нет, данные лежат в самом вложении */
-  type: "image" | "video" | "file" | "voice" | "contact" | "location" | "game";
+  type: "image" | "video" | "file" | "voice" | "contact" | "location" | "game" | "watch";
   url: string;
   name?: string;
   size?: number;
@@ -133,6 +133,8 @@ export interface Attachment {
   /** игра в чате: номер игры и её вид (карточка со ссылкой на строку в таблице games) */
   game_id?: string;
   game_kind?: GameKind;
+  /** «Смотреть вместе»: номер комнаты просмотра. Само видео лежит в url, название — в name */
+  watch_id?: string;
   /** контакт: id пользователя в AVYRON, @username, телефон, аватарка */
   user_id?: string;
   username?: string;

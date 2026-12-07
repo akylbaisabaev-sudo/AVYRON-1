@@ -26,6 +26,7 @@ import { ChatHeader } from "../components/ChatHeader";
 import { MessageBubble } from "../components/MessageBubble";
 import { MessageInput, MessageInputHandle } from "../components/MessageInput";
 import { GameModal } from "../components/GameModal";
+import { WatchTogether } from "../components/WatchTogether";
 import { gameMeta } from "../lib/games";
 import { publishGame } from "../lib/gameStore";
 import { uuidv4 } from "../lib/uuid";
@@ -395,6 +396,19 @@ export const ChatDetailScreen: React.FC<Props> = ({ chat, showBack, onBack, onOp
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allMessages, user?.id, chat.title]);
+  // ---------- «Смотреть вместе» ----------
+  const [watchAtt, setWatchAtt] = useState<Attachment | null>(null);
+  /** Из просмотра видео: зовём собеседника карточкой в чат и сами открываем комнату. */
+  const startWatch = (it: ViewerItem) => {
+    if (offline) {
+      showToast("Нужен интернет, чтобы смотреть вместе", "cloud-offline");
+      return;
+    }
+    const att: Attachment = { id: uuidv4(), type: "watch", url: it.url, name: (it.name || "Видео").slice(0, 80), watch_id: uuidv4() };
+    setViewerIdx(null);
+    handleSendCard(att);
+    setWatchAtt(att);
+  };
   const openMedia = (m: Message, att: Attachment) => {
     const i = viewerItems.findIndex((v) => v.id === `${m.id}:${att.id}`);
     if (i >= 0) setViewerIdx(i);
@@ -820,7 +834,7 @@ export const ChatDetailScreen: React.FC<Props> = ({ chat, showBack, onBack, onOp
       const atts = m.attachments || [];
       const first = atts[0];
       const icon = first
-        ? isImageAtt(first) ? "image-outline" : isVideoAtt(first) ? "videocam-outline" : first.type === "voice" ? "mic-outline" : first.type === "location" ? "location-outline" : first.type === "contact" ? "person-outline" : first.type === "game" ? "game-controller-outline" : "document-outline"
+        ? isImageAtt(first) ? "image-outline" : isVideoAtt(first) ? "videocam-outline" : first.type === "voice" ? "mic-outline" : first.type === "location" ? "location-outline" : first.type === "contact" ? "person-outline" : first.type === "game" ? "game-controller-outline" : first.type === "watch" ? "film-outline" : "document-outline"
         : splitLinks(plainText(m)).some((s) => s.url) ? "link-outline" : undefined;
       out.push({
         id: m.id,
@@ -934,6 +948,7 @@ export const ChatDetailScreen: React.FC<Props> = ({ chat, showBack, onBack, onOp
         onOpenMedia={openMedia}
         onOpenContact={openContact}
         onOpenGame={setGameOpenId}
+        onOpenWatch={setWatchAtt}
       />
     );
   };
@@ -1207,7 +1222,15 @@ export const ChatDetailScreen: React.FC<Props> = ({ chat, showBack, onBack, onOp
       <ShortcutsSheet visible={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       <SearchPeopleSheet visible={peopleOpen} onClose={() => setPeopleOpen(false)} people={searchPeople} from={searchFrom} onFrom={(id) => applyFilters({ from: id })} />
 
-      <MediaViewer items={viewerItems} index={viewerIdx} onIndex={setViewerIdx} onClose={() => setViewerIdx(null)} />
+      <MediaViewer items={viewerItems} index={viewerIdx} onIndex={setViewerIdx} onClose={() => setViewerIdx(null)} onWatch={chat.type === "saved" || isChannel ? undefined : startWatch} />
+      <WatchTogether
+        visible={!!watchAtt}
+        roomId={watchAtt?.watch_id}
+        url={watchAtt?.url || ""}
+        title={watchAtt?.name}
+        me={{ id: user?.id || "me", name: user?.display_name || "Вы", avatar: user?.avatar_url }}
+        onClose={() => setWatchAtt(null)}
+      />
 
       <EffectOverlay />
 

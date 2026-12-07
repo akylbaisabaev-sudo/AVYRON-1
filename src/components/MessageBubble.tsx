@@ -28,6 +28,7 @@ import { AlbumGrid } from "./AlbumGrid";
 import { LocationCard } from "./LocationCard";
 import { ContactCard } from "./ContactCard";
 import { GameCard } from "./GameCard";
+import { WatchCard } from "./WatchCard";
 import { attachmentLabel } from "../context/ChatContext";
 import { langName, useTranslation } from "../lib/translate";
 
@@ -64,6 +65,8 @@ interface Props {
   onOpenContact?: (att: Attachment) => void;
   /** открыть игру из карточки в чате */
   onOpenGame?: (gameId: string) => void;
+  /** «Смотреть вместе»: открыть комнату просмотра */
+  onOpenWatch?: (att: Attachment) => void;
   onLongPress?: (m: Message) => void;
   onDoublePress?: (m: Message) => void;
   onReactionPress?: (m: Message, emoji: string) => void;
@@ -146,6 +149,7 @@ export const MessageBubble: React.FC<Props> = memo(
     onCancelSend,
     onOpenContact,
     onOpenGame,
+    onOpenWatch,
     onLongPress,
     onDoublePress,
     onReactionPress,
@@ -198,7 +202,7 @@ export const MessageBubble: React.FC<Props> = memo(
     const mediaAtts = allAtts.filter((a) => (a.type === "image" || a.type === "video") && !a.round);
     const fileAtts = allAtts.filter((a) => a.type === "file");
     const voiceAtts = allAtts.filter((a) => a.type === "voice");
-    const cardAtts = allAtts.filter((a) => a.type === "contact" || a.type === "location" || a.type === "game");
+    const cardAtts = allAtts.filter((a) => a.type === "contact" || a.type === "location" || a.type === "game" || a.type === "watch");
     const stk = parseSticker(message.content);
     const fx = parseEffect(message.content);
     // эффект эмодзи в ленте выглядит как стикер: крупный эмодзи без пузыря
@@ -339,6 +343,8 @@ export const MessageBubble: React.FC<Props> = memo(
                 <LocationCard key={att.id} att={att} isMine={isMine} />
               ) : att.type === "game" ? (
                 <GameCard key={att.id} att={att} isMine={isMine} myId={myUserId} onOpen={onOpenGame} />
+              ) : att.type === "watch" ? (
+                <WatchCard key={att.id} att={att} isMine={isMine} onOpen={onOpenWatch} />
               ) : (
                 <ContactCard key={att.id} att={att} isMine={isMine} myId={myUserId} onWrite={onOpenContact} />
               )

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { IconButton } from "./IconButton";
@@ -24,6 +24,8 @@ interface Props {
   index: number | null;
   onIndex: (i: number) => void;
   onClose: () => void;
+  /** «Смотреть вместе»: кнопка у видео; без этой функции кнопки нет */
+  onWatch?: (item: ViewerItem) => void;
 }
 
 const MAX_ZOOM = 6;
@@ -33,8 +35,9 @@ const MAX_ZOOM = 6;
  * ← → (и свайп) — соседние, Esc — закрыть, колесо и клик — приближение, перетаскивание — сдвиг, кнопка — скачать оригинал.
  * На телефоне фото приближают щипком и двойным касанием (ZoomableImage). У видео свой плеер: перемотка, громкость, полный экран.
  */
-export const MediaViewer: React.FC<Props> = ({ items, index, onIndex, onClose }) => {
+export const MediaViewer: React.FC<Props> = ({ items, index, onIndex, onClose, onWatch }) => {
   const insets = useSafeAreaInsets();
+  const { width: screenW } = useWindowDimensions();
   const { showToast } = useToast();
   const open = index != null && index >= 0 && index < items.length;
   const cur = open ? items[index!] : null;
@@ -272,6 +275,14 @@ export const MediaViewer: React.FC<Props> = ({ items, index, onIndex, onClose })
               {[cur.time, items.length > 1 ? `${index! + 1} из ${items.length}` : ""].filter(Boolean).join(" · ")}
             </Text>
           </View>
+          {cur.type === "video" && !!onWatch && (
+            <Pressable onPress={() => onWatch(cur)} style={styles.watchBtn} accessibilityLabel="Смотреть вместе с собеседником">
+              <Ionicons name="people" size={17} color="#fff" />
+              <Text style={styles.watchTxt} numberOfLines={1}>
+                {screenW < 430 ? "Вместе" : "Смотреть вместе"}
+              </Text>
+            </Pressable>
+          )}
           <IconButton name="download-outline" size={23} color="#fff" onPress={download} accessibilityLabel="Скачать оригинал" />
           <IconButton name="close" size={26} color="#fff" onPress={onClose} accessibilityLabel="Закрыть" />
         </View>
@@ -296,6 +307,8 @@ const styles = StyleSheet.create({
   top: { position: "absolute", left: 0, right: 0, top: 0, flexDirection: "row", alignItems: "center", paddingBottom: 10, paddingRight: 6, backgroundColor: "rgba(0,0,0,0.38)" },
   title: { color: "#fff", fontSize: 15.5, fontWeight: "700" },
   sub: { color: "rgba(255,255,255,0.72)", fontSize: 12.5, marginTop: 1 },
+  watchBtn: { flexDirection: "row", alignItems: "center", gap: 6, height: 36, paddingHorizontal: 12, borderRadius: 18, backgroundColor: "rgba(139,124,255,0.85)", marginRight: 4 },
+  watchTxt: { color: "#fff", fontWeight: "700", fontSize: 13.5 },
   arrow: {
     position: "absolute",
     top: "50%",
