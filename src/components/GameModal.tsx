@@ -10,6 +10,7 @@ import { Avatar } from "./Avatar";
 import { BattleshipArena } from "./BattleshipArena";
 import { ChessArena } from "./ChessArena";
 import { CardsArena } from "./CardsArena";
+import { DurakArena } from "./DurakArena";
 import { QuizArena } from "./QuizArena";
 import { MafiaArena } from "./MafiaArena";
 import { ReactArena } from "./ReactArena";
@@ -259,7 +260,9 @@ const GameBody: React.FC<Omit<Props, "gameId"> & { gameId: string }> = ({ gameId
             <Text maxFontSizeMultiplier={1.2} style={{ color: toneColor, fontWeight: "700", fontSize: 16 }}>
               {game.kind === "mafia"
                 ? st.text
-                : party && game.status === "finished" && !!game.winner && game.winner !== myId
+                : game.kind === "durak" && game.status === "finished" && !!game.state?.fool && game.state.fool !== myId
+                ? `Дурак: ${nameOf(game.state.fool)}`
+                : party && game.kind !== "durak" && game.status === "finished" && !!game.winner && game.winner !== myId
                 ? `Победил(а) ${nameOf(game.winner)}`
                 : party && game.status === "playing" && !myTurn && !!game.turn
                 ? `Ходит: ${nameOf(game.turn)}`
@@ -287,6 +290,8 @@ const GameBody: React.FC<Omit<Props, "gameId"> & { gameId: string }> = ({ gameId
             <QuizArena game={game} myId={myId} busy={busy} run={run} nameOf={nameOf} avatarOf={avatarOf} />
           ) : game.kind === "cards" ? (
             <CardsArena game={game} myId={myId} busy={busy} run={run} nameOf={nameOf} avatarOf={avatarOf} />
+          ) : game.kind === "durak" ? (
+            <DurakArena game={game} myId={myId} busy={busy} run={run} nameOf={nameOf} avatarOf={avatarOf} />
           ) : chess ? (
             <ChessArena game={game} myId={myId} busy={busy} run={run} />
           ) : (

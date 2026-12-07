@@ -80,7 +80,7 @@ returns trigger language plpgsql security definer set search_path = public as $$
 declare
   _players uuid[];
   _rated   boolean := new.kind in ('tictactoe', 'battleship', 'chess', 'pool');
-  _party   boolean := new.kind in ('cards', 'quiz', 'mafia', 'react', 'race', 'story');
+  _party   boolean := new.kind in ('cards', 'quiz', 'mafia', 'react', 'race', 'story', 'durak');
   _min     int := case new.kind when 'tictactoe' then 5 when 'battleship' then 12 when 'chess' then 10 else 4 end;
   _counted boolean;
   _uid     uuid;
@@ -131,6 +131,10 @@ begin
                   else 'loss' end;
       elsif new.kind = 'story' then
         _out := case when new.result = 'win' then 'win' else 'loss' end;
+      elsif new.kind = 'durak' then
+        -- в дураке проигрывает один: тот, кто остался с картами; остальные выиграли
+        _out := case when new.result = 'draw' or coalesce(new.state ->> 'fool', '') = '' then 'draw'
+                     when new.state ->> 'fool' = _uid::text then 'loss' else 'win' end;
       elsif new.result = 'draw' then
         _out := 'draw';
       elsif new.winner is not null then
@@ -180,7 +184,7 @@ begin
                count(*) filter (where played > 0) as kinds,
                coalesce(max(best_streak), 0) as streak, coalesce(max(rating), 0) as rating,
                coalesce(sum(won) filter (where kind = 'battleship'), 0) as sea,
-               coalesce(sum(played) filter (where kind in ('cards', 'quiz', 'mafia', 'react', 'race', 'story')), 0) as party
+               coalesce(sum(played) filter (where kind in ('cards', 'quiz', 'mafia', 'react', 'race', 'story', 'durak')), 0) as party
           into _tot from public.game_stats where user_id = _uid;
         _codes := '{}';
         if _tot.played >= 1  then _codes := _codes || 'first_game'::text; end if;

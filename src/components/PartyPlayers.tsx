@@ -23,6 +23,11 @@ export const PartyPlayers: React.FC<Props> = ({ game, nameOf, avatarOf }) => {
   const crowd = game.kind === "race" || game.kind === "story"; // без значков: прогресс виден на самой арене
   const scores: number[] = Array.isArray(game.state?.scores) ? game.state.scores : [];
   const got: string[] = Array.isArray(game.state?.got) ? game.state.got : [];
+  const durak = game.kind === "durak";
+  const outs: string[] = durak && Array.isArray(game.state?.out) ? game.state.out : [];
+  // в дураке под именем подписано, кто атакует, кто отбивается и кто уже вышел
+  const roleOf = (id: string) =>
+    !durak || game.status === "waiting" ? "" : outs.includes(id) ? "вышел" : game.status === "playing" && game.state?.def === id ? "отбивается" : game.status === "playing" && game.state?.att === id ? "атакует" : "";
 
   return (
     <View style={styles.wrap}>
@@ -41,7 +46,7 @@ export const PartyPlayers: React.FC<Props> = ({ game, nameOf, avatarOf }) => {
         const n = quiz ? scores[i] : cnt[i];
         const showBadge = crowd ? false : quiz ? game.status !== "waiting" : game.status === "playing";
         return (
-          <View key={id} style={[styles.chip, { backgroundColor: c.surfaceAlt, borderColor: active ? c.accent : "transparent" }]}>
+          <View key={id} style={[styles.chip, { backgroundColor: c.surfaceAlt, borderColor: active ? c.accent : "transparent", opacity: outs.includes(id) ? 0.55 : 1 }]}>
             <View>
               <Avatar url={avatarOf(id)?.avatar_url} name={nameOf(id)} size={38} />
               {showBadge && typeof n === "number" && (
@@ -55,6 +60,11 @@ export const PartyPlayers: React.FC<Props> = ({ game, nameOf, avatarOf }) => {
             <Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ color: c.text, fontWeight: "600", fontSize: 12, marginTop: 5, maxWidth: 68 }}>
               {nameOf(id)}
             </Text>
+            {!!roleOf(id) && (
+              <Text maxFontSizeMultiplier={1.2} style={{ color: roleOf(id) === "отбивается" ? "#2563EB" : c.textMuted, fontSize: 11, fontWeight: "700", marginTop: 1 }}>
+                {roleOf(id)}
+              </Text>
+            )}
           </View>
         );
       })}
@@ -66,7 +76,7 @@ export const PartyPlayers: React.FC<Props> = ({ game, nameOf, avatarOf }) => {
           <Text style={{ color: c.textMuted, fontSize: 12, marginTop: 5 }}>свободно</Text>
         </View>
       ))}
-      {game.status === "playing" && !quiz && !crowd && ids.length > 2 && (
+      {game.status === "playing" && !quiz && !crowd && !durak && ids.length > 2 && (
         <Text style={{ color: c.textMuted, fontSize: 12, width: "100%", textAlign: "center" }}>Ходим по кругу {dir}</Text>
       )}
     </View>

@@ -257,7 +257,7 @@ Deno.serve(async (req) => {
     const sendTo = targets.filter((id) => okIds.includes(id));
     if (sendTo.length === 0) return json({ sent: 0 });
 
-    const GAME_TITLES: Record<string, string> = { tictactoe: "Крестики-нолики", battleship: "Морской бой", chess: "Шахматы", cards: "Карты", quiz: "Викторина", mafia: "Мафия", react: "Реакция", race: "Гонки", pool: "Бильярд", story: "Приключение" };
+    const GAME_TITLES: Record<string, string> = { tictactoe: "Крестики-нолики", battleship: "Морской бой", chess: "Шахматы", cards: "UNO", quiz: "Викторина", mafia: "Мафия", react: "Реакция", race: "Гонки", pool: "Бильярд", story: "Приключение", durak: "Дурак" };
     recipients = sendTo;
     chatIdForTap = g.chat_id;
     title = senderName;

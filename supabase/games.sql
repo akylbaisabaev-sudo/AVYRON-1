@@ -1,5 +1,5 @@
 -- ════════════════════════════════════════════════════════════════════════════
---  NOVA — игры в чате (крестики-нолики, морской бой, шахматы, карточная игра)
+--  AVYRON — игры в чате (крестики-нолики, морской бой, шахматы, UNO, дурак и другие)
 --
 --  Выполните этот файл целиком в Supabase → SQL Editor ПОСЛЕ остальных файлов.
 --  Запускать можно сколько угодно раз — ничего не сломается.
@@ -15,6 +15,8 @@
 --   • Карточная игра (до 6 человек): список игроков лежит в самой игре, а карты на руках и колода —
 --     в таблице game_private, и каждый читает только свою строку. Сервер сам раздаёт карты, проверяет
 --     каждый ход и тянет карты из колоды, поэтому подсмотреть чужие карты с телефона нельзя.
+--   • Дурак (2–6 человек, подкидной, колода 36 карт): так же, карты на руках лежат в game_private, а все правила
+--     (кто ходит, чем можно бить, что можно подкинуть, сколько карт на столе) проверяет сервер.
 --   • Морской бой: расстановка кораблей каждого игрока хранится отдельно (таблица game_secrets) и
 --     видна только ему самому. Сервер сам проверяет расстановку и сам говорит «мимо», «попал»,
 --     «потопил», поэтому подсмотреть корабли соперника с телефона нельзя. Корабли обоих открываются
@@ -24,7 +26,7 @@
 create table if not exists public.games (
   id         uuid primary key default gen_random_uuid(),
   chat_id    uuid not null references public.chats(id) on delete cascade,
-  kind       text not null check (kind in ('tictactoe','battleship','chess','cards','quiz','mafia','react','race','pool','story')),
+  kind       text not null check (kind in ('tictactoe','battleship','chess','cards','quiz','mafia','react','race','pool','story','durak')),
   host_id    uuid not null references public.profiles(id) on delete cascade,
   guest_id   uuid references public.profiles(id) on delete cascade,
   status     text not null default 'waiting' check (status in ('waiting','playing','finished','cancelled')),
@@ -38,7 +40,7 @@ create table if not exists public.games (
 );
 -- для баз, где таблица уже создана раньше: расширить список видов игр
 alter table public.games drop constraint if exists games_kind_check;
-alter table public.games add constraint games_kind_check check (kind in ('tictactoe','battleship','chess','cards','quiz','mafia','react','race','pool','story'));
+alter table public.games add constraint games_kind_check check (kind in ('tictactoe','battleship','chess','cards','quiz','mafia','react','race','pool','story','durak'));
 create index if not exists games_chat_idx      on public.games (chat_id, created_at desc);
 create index if not exists games_host_time_idx on public.games (host_id, created_at desc);
 
@@ -441,7 +443,7 @@ declare
   _id   uuid;
 begin
   if _me is null then raise exception 'not authenticated'; end if;
-  if _kind not in ('tictactoe', 'battleship', 'chess', 'cards', 'quiz', 'mafia', 'react', 'race', 'pool', 'story') then
+  if _kind not in ('tictactoe', 'battleship', 'chess', 'cards', 'quiz', 'mafia', 'react', 'race', 'pool', 'story', 'durak') then
     raise exception 'Эта игра скоро появится' using errcode = 'P0001';
   end if;
   select type into _type from public.chats where id = _chat;
@@ -925,10 +927,10 @@ grant select on public.game_private to authenticated;
 
 -- Сколько нужно игроков. Пусто — игра на двоих, а не для компании.
 create or replace function public.party_min(_kind text) returns int language sql immutable as $$
-  select case _kind when 'cards' then 2 when 'quiz' then 2 when 'mafia' then 5 when 'react' then 2 when 'race' then 2 when 'pool' then 2 when 'story' then 2 else null end;
+  select case _kind when 'cards' then 2 when 'quiz' then 2 when 'mafia' then 5 when 'react' then 2 when 'race' then 2 when 'pool' then 2 when 'story' then 2 when 'durak' then 2 else null end;
 $$;
 create or replace function public.party_max(_kind text) returns int language sql immutable as $$
-  select case _kind when 'cards' then 6 when 'quiz' then 6 when 'mafia' then 12 when 'react' then 6 when 'race' then 6 when 'pool' then 2 when 'story' then 6 else null end;
+  select case _kind when 'cards' then 6 when 'quiz' then 6 when 'mafia' then 12 when 'react' then 6 when 'race' then 6 when 'pool' then 2 when 'story' then 6 when 'durak' then 6 else null end;
 $$;
 
 -- Мелкие помощники: массивы из json (в том же порядке) и перемешивание.
@@ -1081,6 +1083,8 @@ begin
     return public.pool_begin(_id);
   elsif _g.kind = 'story' then
     return public.story_begin(_id);
+  elsif _g.kind = 'durak' then
+    return public.durak_begin(_id);
   else
     raise exception 'Эта игра скоро появится' using errcode = 'P0001';
   end if;
@@ -1177,6 +1181,7 @@ begin
   if _g.kind = 'race' then return public.race_remove(_id, _uid); end if;
   if _g.kind = 'pool' then return public.pool_remove(_id, _uid); end if;
   if _g.kind = 'story' then return public.story_remove(_id, _uid); end if;
+  if _g.kind = 'durak' then return public.durak_remove(_id, _uid); end if;
 
   _cnt := public.jarr_int(_g.state -> 'cnt');
   _cnt := _cnt[1:_i - 1] || _cnt[_i + 1:];
@@ -1295,6 +1300,7 @@ begin
   if _g.kind = 'race' then return public.race_move(_id, _move); end if;
   if _g.kind = 'pool' then return public.pool_move(_id, _move); end if;
   if _g.kind = 'story' then return public.story_move(_id, _move); end if;
+  if _g.kind = 'durak' then return public.durak_move(_id, _move); end if;
   if _g.status = 'waiting' then raise exception 'Игра ещё не началась' using errcode = 'P0001'; end if;
   if _g.status <> 'playing' then raise exception 'Игра уже закончилась' using errcode = 'P0001'; end if;
   if _g.turn is distinct from _me then raise exception 'Сейчас не ваш ход' using errcode = 'P0001'; end if;
@@ -3341,3 +3347,455 @@ grant execute on function public.game_place(uuid, jsonb) to authenticated;
 grant execute on function public.game_resign(uuid)       to authenticated;
 grant execute on function public.game_cancel(uuid)       to authenticated;
 grant execute on function public.game_draw(uuid, text) to authenticated;
+
+
+-- ═══════════════════════════════════════════════════════════════════════════
+-- ДУРАК (подкидной, 2–6 игроков, колода 36 карт)
+-- ═══════════════════════════════════════════════════════════════════════════
+-- Карта — две буквы: масть S♠ H♥ D♦ C♣ и достоинство 6 7 8 9 T(десять) J Q K A. Козырь — масть последней карты колоды.
+-- Круг: нападающий кладёт карту, защитник бьёт её старшей картой той же масти или козырем (козырь бьётся только старшим
+-- козырем) либо берёт. Подкидывать можно карты, достоинство которых уже есть на столе, но не больше шести карт и не больше,
+-- чем у защитника на руке. Отбился: «бито», карты уходят, защитник ходит следующим. Взял: ход переходит дальше.
+-- После круга все добирают до шести (сначала нападающие, защитник последним). Дураком становится тот, кто остался с картами.
+-- Состояние в games.state: players, cnt (карт у каждого), deckn, trump (масть), tcard, att, def, tbl [{a, d}], taking,
+-- passed, out (кто вышел, по порядку), disc (сколько карт в бите), rnd, last, fool, why.
+
+create or replace function public.durak_deck() returns text[] language sql immutable as $$
+  select array_agg(s || r) from unnest(array['S','H','D','C']) s, unnest(array['6','7','8','9','T','J','Q','K','A']) r;
+$$;
+
+create or replace function public.durak_rank(_c text) returns int language sql immutable as $$
+  select position(right(_c, 1) in '6789TJQKA');
+$$;
+
+-- Бьёт ли карта _d карту _a при козыре _t.
+create or replace function public.durak_beats(_a text, _d text, _t text) returns boolean language sql immutable as $$
+  select case when left(_d, 1) = left(_a, 1) then public.durak_rank(_d) > public.durak_rank(_a)
+              else left(_d, 1) = _t and left(_a, 1) <> _t end;
+$$;
+
+-- Номер следующего по кругу игрока после места _from, который ещё не вышел.
+create or replace function public.durak_next(_pl uuid[], _out uuid[], _from int) returns int language plpgsql immutable as $$
+declare _n int := cardinality(_pl); _k int; _i int;
+begin
+  if _from is null or _n = 0 then return null; end if;
+  for _k in 1.._n loop
+    _i := ((_from - 1 + _k) % _n) + 1;
+    if not (_pl[_i] = any (_out)) then return _i; end if;
+  end loop;
+  return null;
+end $$;
+
+-- Сколько карт у каждого игрока (в порядке списка игроков).
+create or replace function public.durak_cnt(_gid uuid, _pl uuid[]) returns int[]
+language sql stable security definer set search_path = public as $$
+  select coalesce(array(
+    select coalesce((select jsonb_array_length(p.data -> 'hand') from public.game_private p where p.game_id = _gid and p.who = t.u::text), 0)
+      from unnest(_pl) with ordinality t(u, i) order by t.i), '{}'::int[]);
+$$;
+
+-- Взять карты сверху колоды (колода не перемешивается: карты в бите больше не возвращаются).
+create or replace function public.durak_draw(_gid uuid, _n int) returns text[]
+language plpgsql security definer set search_path = public as $$
+declare _d text[]; _k int; _out text[];
+begin
+  select public.jarr_text(data -> 'draw') into _d from public.game_private where game_id = _gid and who = 'deck' for update;
+  if _d is null or _n <= 0 then return '{}'::text[]; end if;
+  _k := least(_n, cardinality(_d));
+  _out := _d[1:_k];
+  _d := _d[_k + 1:];
+  update public.game_private set data = jsonb_build_object('draw', to_jsonb(_d)) where game_id = _gid and who = 'deck';
+  return coalesce(_out, '{}'::text[]);
+end $$;
+
+-- Кто следующим может подкинуть: по кругу от нападающего, кроме защитника, вышедших и тех, кто уже сказал «хватит».
+-- Подходит только тот, у кого есть карта с достоинством, которое уже лежит на столе. Если таких нет, возвращает пусто.
+create or replace function public.durak_next_attacker(_gid uuid, _pl uuid[], _out uuid[], _att uuid, _def uuid, _passed uuid[], _tbl jsonb)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare
+  _n     int := cardinality(_pl);
+  _ai    int := coalesce(array_position(_pl, _att), 1);
+  _k     int;
+  _u     uuid;
+  _hand  text[];
+  _ranks text;
+begin
+  select coalesce(string_agg(distinct x, ''), '') into _ranks from (
+    select right(e ->> 'a', 1) as x from jsonb_array_elements(_tbl) e
+    union all
+    select right(e ->> 'd', 1) from jsonb_array_elements(_tbl) e where e ->> 'd' is not null) t;
+  for _k in 0.._n - 1 loop
+    _u := _pl[((_ai - 1 + _k) % _n) + 1];
+    continue when _u = _def or _u = any (_out) or _u = any (_passed);
+    _hand := coalesce(public.uno_hand(_gid, _u), '{}'::text[]);
+    if exists (select 1 from unnest(_hand) h where position(right(h, 1) in _ranks) > 0) then return _u; end if;
+  end loop;
+  return null;
+end $$;
+
+-- Конец круга: добор карт, выход игроков без карт, проверка конца игры, переход хода.
+--   _first — кто добирает первым, _def — защитник (добирает последним, если не брал), _next — кто нападает дальше.
+create or replace function public.durak_advance(_id uuid, _first uuid, _def uuid, _took boolean, _next uuid, _last jsonb)
+returns public.games language plpgsql security definer set search_path = public as $$
+declare
+  _g     public.games;
+  _pl    uuid[];
+  _n     int;
+  _out   uuid[];
+  _order uuid[] := '{}';
+  _k     int;
+  _fi    int;
+  _u     uuid;
+  _hand  text[];
+  _need  int;
+  _cnt   int[];
+  _deckn int;
+  _live  int;
+  _fool  uuid;
+  _att   uuid;
+  _def2  uuid;
+  _ai    int;
+begin
+  select * into _g from public.games where id = _id for update;
+  _pl := public.jarr_uuid(_g.state -> 'players');
+  _n := cardinality(_pl);
+  _out := public.jarr_uuid(_g.state -> 'out');
+  _fi := coalesce(array_position(_pl, _first), array_position(_pl, _next), 1);
+
+  for _k in 0.._n - 1 loop
+    _u := _pl[((_fi - 1 + _k) % _n) + 1];
+    if _u is distinct from _def and not (_u = any (_out)) then _order := _order || _u; end if;
+  end loop;
+  if not _took and _def is not null and _def = any (_pl) and not (_def = any (_out)) then _order := _order || _def; end if;
+  foreach _u in array _order loop
+    _hand := coalesce(public.uno_hand(_id, _u), '{}'::text[]);
+    _need := 6 - cardinality(_hand);
+    if _need > 0 then
+      perform public.uno_put(_id, _u, _hand || public.durak_draw(_id, _need), null);
+    end if;
+  end loop;
+
+  _deckn := coalesce(public.uno_deckn(_id), 0);
+  _cnt := public.durak_cnt(_id, _pl);
+  if _deckn = 0 then   -- колоды нет: кто остался без карт, тот вышел
+    foreach _u in array _order loop
+      if _cnt[array_position(_pl, _u)] = 0 and not (_u = any (_out)) then _out := _out || _u; end if;
+    end loop;
+  end if;
+
+  select count(*) into _live from unnest(_pl) p where not (p = any (_out));
+  if _live <= 1 then
+    select p into _fool from unnest(_pl) p where not (p = any (_out)) limit 1;
+    update public.games
+       set status = 'finished', turn = null, move_no = move_no + 1, updated_at = now(),
+           result = case when _fool is null then 'draw' else 'win' end,
+           winner = case when _fool is null then null else _out[1] end,
+           state = _g.state || jsonb_build_object('out', to_jsonb(_out), 'cnt', to_jsonb(_cnt), 'deckn', _deckn, 'tbl', '[]'::jsonb,
+                     'taking', false, 'passed', '[]'::jsonb, 'att', null, 'def', null, 'fool', _fool, 'why', 'done',
+                     'last', coalesce(_last, 'null'::jsonb))
+     where id = _id returning * into _g;
+    return _g;
+  end if;
+
+  -- кто нападает дальше: назначенный игрок, а если он вышел, то следующий за ним
+  _ai := coalesce(array_position(_pl, _next), _fi);
+  if _next is not null and _next = any (_pl) and not (_next = any (_out)) then
+    _att := _next;
+  else
+    _att := _pl[public.durak_next(_pl, _out, _ai)];
+  end if;
+  _def2 := _pl[public.durak_next(_pl, _out, array_position(_pl, _att))];
+
+  update public.games
+     set turn = _att, move_no = move_no + 1, updated_at = now(),
+         state = _g.state || jsonb_build_object('out', to_jsonb(_out), 'cnt', to_jsonb(_cnt), 'deckn', _deckn, 'tbl', '[]'::jsonb,
+                   'taking', false, 'passed', '[]'::jsonb, 'att', _att, 'def', _def2,
+                   'rnd', coalesce((_g.state ->> 'rnd')::int, 1) + 1, 'last', coalesce(_last, 'null'::jsonb))
+   where id = _id returning * into _g;
+  return _g;
+end $$;
+
+-- Круг закончен: защитник отбился (бито) или взял карты.
+create or replace function public.durak_resolve(_id uuid, _took boolean)
+returns public.games language plpgsql security definer set search_path = public as $$
+declare
+  _g     public.games;
+  _pl    uuid[];
+  _out   uuid[];
+  _att   uuid;
+  _def   uuid;
+  _tbl   jsonb;
+  _cards text[];
+  _next  uuid;
+  _num   int;
+begin
+  select * into _g from public.games where id = _id for update;
+  _pl := public.jarr_uuid(_g.state -> 'players');
+  _out := public.jarr_uuid(_g.state -> 'out');
+  _att := (_g.state ->> 'att')::uuid;
+  _def := (_g.state ->> 'def')::uuid;
+  _tbl := coalesce(_g.state -> 'tbl', '[]'::jsonb);
+  select jsonb_array_length(_tbl) + count(*) filter (where e ->> 'd' is not null) into _num from jsonb_array_elements(_tbl) e;
+  if _took then
+    select coalesce(array_agg(x), '{}'::text[]) into _cards from (
+      select e ->> 'a' as x from jsonb_array_elements(_tbl) e
+      union all
+      select e ->> 'd' from jsonb_array_elements(_tbl) e where e ->> 'd' is not null) t;
+    perform public.uno_put(_id, _def, coalesce(public.uno_hand(_id, _def), '{}'::text[]) || _cards, null);
+    _next := _pl[public.durak_next(_pl, _out, array_position(_pl, _def))];
+  else
+    _next := _def;
+    update public.games set state = state || jsonb_build_object('disc', coalesce((state ->> 'disc')::int, 0) + _num) where id = _id;
+  end if;
+  return public.durak_advance(_id, _att, _def, _took, _next,
+           jsonb_build_object('by', _def, 'act', case when _took then 'took' else 'bito' end, 'n', _num));
+end $$;
+
+-- Раздать карты и начать. Первым нападает тот, у кого младший козырь (если козырей ни у кого нет, то создатель).
+create or replace function public.durak_begin(_id uuid)
+returns public.games language plpgsql security definer set search_path = public as $$
+declare
+  _g    public.games;
+  _pl   uuid[];
+  _n    int;
+  _deck text[];
+  _tc   text;
+  _k    int;
+  _hand text[];
+  _c    text;
+  _best int := 99;
+  _ai   int := 1;
+begin
+  select * into _g from public.games where id = _id for update;
+  if not found then raise exception 'Игра не найдена' using errcode = 'P0001'; end if;
+  _pl := public.jarr_uuid(_g.state -> 'players');
+  _n := cardinality(_pl);
+  _deck := public.arr_shuffle(public.durak_deck());
+  _tc := _deck[36];
+  for _k in 1.._n loop
+    _hand := _deck[(_k - 1) * 6 + 1 : _k * 6];
+    perform public.uno_put(_id, _pl[_k], _hand, null);
+    foreach _c in array _hand loop
+      if left(_c, 1) = left(_tc, 1) and public.durak_rank(_c) < _best then _best := public.durak_rank(_c); _ai := _k; end if;
+    end loop;
+  end loop;
+  insert into public.game_private (game_id, who, data)
+  values (_id, 'deck', jsonb_build_object('draw', to_jsonb(coalesce(_deck[_n * 6 + 1:], '{}'::text[]))))
+  on conflict (game_id, who) do update set data = excluded.data;
+  update public.games
+     set status = 'playing', turn = _pl[_ai], move_no = move_no + 1, updated_at = now(),
+         state = state || jsonb_build_object('cnt', to_jsonb(public.durak_cnt(_id, _pl)), 'deckn', 36 - _n * 6,
+                   'trump', left(_tc, 1), 'tcard', _tc, 'att', _pl[_ai],
+                   'def', _pl[public.durak_next(_pl, '{}'::uuid[], _ai)],
+                   'tbl', '[]'::jsonb, 'taking', false, 'passed', '[]'::jsonb, 'out', '[]'::jsonb, 'disc', 0, 'rnd', 1,
+                   'last', 'null'::jsonb)
+   where id = _id returning * into _g;
+  return _g;
+end $$;
+
+-- Ход в дураке. Варианты:
+--   {"act":"play","cards":["H6","D6"]}  — атаковать (первый ход круга: карты одного достоинства) или подкинуть
+--   {"act":"beat","i":0,"card":"H9"}   — побить карту на столе под номером i (с нуля)
+--   {"act":"take"}                      — защитник берёт все карты со стола
+--   {"act":"pass"}                      — нападающий больше не подкидывает («бито», когда все отказались)
+create or replace function public.durak_move(_id uuid, _move jsonb)
+returns public.games language plpgsql security definer set search_path = public as $$
+declare
+  _me     uuid := auth.uid();
+  _g      public.games;
+  _pl     uuid[];
+  _out    uuid[];
+  _att    uuid;
+  _def    uuid;
+  _tbl    jsonb;
+  _taking boolean;
+  _passed uuid[];
+  _act    text;
+  _trump  text;
+  _hand   text[];
+  _hand2  text[];
+  _cards  text[];
+  _c      text;
+  _i      int;
+  _unc    int;
+  _tot    int;
+  _defn   int;
+  _cap    int;
+  _ranks  text;
+  _turn   uuid;
+  _res    text;
+  _last   jsonb;
+begin
+  if _me is null then raise exception 'not authenticated'; end if;
+  select * into _g from public.games where id = _id for update;
+  if not found then raise exception 'Игра не найдена' using errcode = 'P0001'; end if;
+  if _g.status = 'waiting' then raise exception 'Игра ещё не началась' using errcode = 'P0001'; end if;
+  if _g.status <> 'playing' then raise exception 'Игра уже закончилась' using errcode = 'P0001'; end if;
+  if _g.turn is distinct from _me then raise exception 'Сейчас не ваш ход' using errcode = 'P0001'; end if;
+
+  _pl := public.jarr_uuid(_g.state -> 'players');
+  _out := public.jarr_uuid(_g.state -> 'out');
+  _att := (_g.state ->> 'att')::uuid;
+  _def := (_g.state ->> 'def')::uuid;
+  _tbl := coalesce(_g.state -> 'tbl', '[]'::jsonb);
+  _taking := coalesce((_g.state ->> 'taking')::boolean, false);
+  _passed := public.jarr_uuid(_g.state -> 'passed');
+  _trump := _g.state ->> 'trump';
+  _act := _move ->> 'act';
+  _hand := coalesce(public.uno_hand(_id, _me), '{}'::text[]);
+  _tot := jsonb_array_length(_tbl);
+  select count(*) into _unc from jsonb_array_elements(_tbl) e where e ->> 'd' is null;
+  _defn := (public.durak_cnt(_id, _pl))[array_position(_pl, _def)];
+  select coalesce(string_agg(distinct x, ''), '') into _ranks from (
+    select right(e ->> 'a', 1) as x from jsonb_array_elements(_tbl) e
+    union all
+    select right(e ->> 'd', 1) from jsonb_array_elements(_tbl) e where e ->> 'd' is not null) t;
+
+  if _act = 'play' then
+    if _me = _def then raise exception 'Вы отбиваетесь: побейте карту или возьмите' using errcode = 'P0001'; end if;
+    _cards := public.jarr_text(_move -> 'cards');
+    if cardinality(_cards) = 0 or cardinality(_cards) > 6 then raise exception 'Выберите карты' using errcode = 'P0001'; end if;
+    _hand2 := _hand;
+    foreach _c in array _cards loop
+      if not (_c = any (_hand2)) then raise exception 'У вас нет такой карты' using errcode = 'P0001'; end if;
+      _hand2 := public.arr_remove_one(_hand2, _c);
+    end loop;
+    if _tot = 0 then
+      if _me <> _att then raise exception 'Круг начинает нападающий' using errcode = 'P0001'; end if;
+      foreach _c in array _cards loop
+        if right(_c, 1) <> right(_cards[1], 1) then
+          raise exception 'Первой атакой можно положить только карты одного достоинства' using errcode = 'P0001';
+        end if;
+      end loop;
+    else
+      foreach _c in array _cards loop
+        if position(right(_c, 1) in _ranks) = 0 then
+          raise exception 'Подкинуть можно только карту с таким же достоинством, как на столе' using errcode = 'P0001';
+        end if;
+      end loop;
+    end if;
+    if _tot + cardinality(_cards) > 6 then raise exception 'На столе не больше шести карт' using errcode = 'P0001'; end if;
+    if _unc + cardinality(_cards) > _defn then
+      raise exception 'Нельзя подкинуть больше карт, чем у защитника на руке' using errcode = 'P0001';
+    end if;
+    foreach _c in array _cards loop
+      _tbl := _tbl || jsonb_build_array(jsonb_build_object('a', _c));
+    end loop;
+    perform public.uno_put(_id, _me, _hand2, null);
+    _passed := '{}'::uuid[];
+    _last := jsonb_build_object('by', _me, 'act', case when _tot = 0 then 'attack' else 'throw' end, 'cards', to_jsonb(_cards));
+    if _taking then
+      _cap := least(6 - (_tot + cardinality(_cards)), _defn - (_unc + cardinality(_cards)));
+      _turn := case when _cap > 0 then public.durak_next_attacker(_id, _pl, _out, _att, _def, _passed, _tbl) end;
+      if _turn is null then _res := 'took'; _turn := _me; end if;
+    else
+      _turn := _def;
+    end if;
+
+  elsif _act = 'beat' then
+    if _me <> _def then raise exception 'Отбивается защитник' using errcode = 'P0001'; end if;
+    if _taking then raise exception 'Вы уже берёте карты' using errcode = 'P0001'; end if;
+    _i := case when (_move ->> 'i') ~ '^[0-9]+$' then (_move ->> 'i')::int end;
+    if _i is null or _i >= _tot then raise exception 'Выберите карту на столе' using errcode = 'P0001'; end if;
+    if (_tbl -> _i) ->> 'd' is not null then raise exception 'Эта карта уже побита' using errcode = 'P0001'; end if;
+    _c := _move ->> 'card';
+    if _c is null or not (_c = any (_hand)) then raise exception 'У вас нет такой карты' using errcode = 'P0001'; end if;
+    if not public.durak_beats((_tbl -> _i) ->> 'a', _c, _trump) then
+      raise exception 'Этой картой не побить' using errcode = 'P0001';
+    end if;
+    _tbl := jsonb_set(_tbl, array[_i::text, 'd'], to_jsonb(_c));
+    perform public.uno_put(_id, _me, public.arr_remove_one(_hand, _c), null);
+    _unc := _unc - 1;
+    _defn := _defn - 1;
+    _last := jsonb_build_object('by', _me, 'act', 'beat', 'card', _c, 'i', _i);
+    if _unc > 0 then
+      _turn := _me;
+    else
+      _cap := least(6 - _tot, _defn);
+      _turn := case when _cap > 0 then public.durak_next_attacker(_id, _pl, _out, _att, _def, '{}'::uuid[], _tbl) end;
+      if _turn is null then _res := 'bito'; _turn := _me; end if;
+    end if;
+
+  elsif _act = 'take' then
+    if _me <> _def then raise exception 'Берёт защитник' using errcode = 'P0001'; end if;
+    if _taking or _unc = 0 then raise exception 'Сейчас нельзя взять карты' using errcode = 'P0001'; end if;
+    _taking := true;
+    _passed := '{}'::uuid[];
+    _cap := least(6 - _tot, _defn - _unc);
+    _turn := case when _cap > 0 then public.durak_next_attacker(_id, _pl, _out, _att, _def, _passed, _tbl) end;
+    if _turn is null then _res := 'took'; _turn := _me; end if;
+    _last := jsonb_build_object('by', _me, 'act', 'take');
+
+  elsif _act = 'pass' then
+    if _me = _def then raise exception 'Защитник бьёт карты или берёт' using errcode = 'P0001'; end if;
+    if _tot = 0 then raise exception 'Сначала нужно атаковать' using errcode = 'P0001'; end if;
+    if not _taking and _unc > 0 then raise exception 'Защитник ещё отбивается' using errcode = 'P0001'; end if;
+    _passed := _passed || _me;
+    _turn := public.durak_next_attacker(_id, _pl, _out, _att, _def, _passed, _tbl);
+    if _turn is null then _res := case when _taking then 'took' else 'bito' end; _turn := _me; end if;
+    _last := jsonb_build_object('by', _me, 'act', 'pass');
+
+  else
+    raise exception 'Неизвестный ход' using errcode = 'P0001';
+  end if;
+
+  update public.games
+     set turn = _turn, move_no = move_no + 1, updated_at = now(),
+         state = state || jsonb_build_object('tbl', _tbl, 'taking', _taking, 'passed', to_jsonb(_passed),
+                   'cnt', to_jsonb(public.durak_cnt(_id, _pl)), 'last', _last)
+   where id = _id returning * into _g;
+  if _res is not null then return public.durak_resolve(_id, _res = 'took'); end if;
+  return _g;
+end $$;
+
+-- Игрок вышел из игры (сам или за долгое молчание). Круг сбрасывается, карты со стола уходят в бито.
+create or replace function public.durak_remove(_id uuid, _uid uuid)
+returns public.games language plpgsql security definer set search_path = public as $$
+declare
+  _g     public.games;
+  _pl    uuid[];
+  _pl2   uuid[];
+  _i     int;
+  _out   uuid[];
+  _att   uuid;
+  _def   uuid;
+  _next  uuid;
+  _lost  int;
+  _state jsonb;
+begin
+  select * into _g from public.games where id = _id for update;
+  if not found then return null; end if;
+  _pl := public.jarr_uuid(_g.state -> 'players');
+  _i := array_position(_pl, _uid);
+  if _i is null then return _g; end if;
+  _att := (_g.state ->> 'att')::uuid;
+  _def := (_g.state ->> 'def')::uuid;
+  _out := public.jarr_uuid(_g.state -> 'out');
+  _pl2 := _pl[1:_i - 1] || _pl[_i + 1:];
+  _next := case when _uid = _att then _pl[public.durak_next(_pl, _out || _uid, _i)] else _att end;
+  _lost := coalesce(cardinality(public.uno_hand(_id, _uid)), 0)
+         + coalesce(jsonb_array_length(_g.state -> 'tbl'), 0)
+         + coalesce((select count(*) from jsonb_array_elements(coalesce(_g.state -> 'tbl', '[]'::jsonb)) e where e ->> 'd' is not null), 0);
+  delete from public.game_private where game_id = _id and who = _uid::text;
+  _out := array_remove(_out, _uid);
+  _state := _g.state || jsonb_build_object('players', to_jsonb(_pl2), 'out', to_jsonb(_out), 'tbl', '[]'::jsonb, 'taking', false,
+              'passed', '[]'::jsonb, 'disc', coalesce((_g.state ->> 'disc')::int, 0) + _lost,
+              'cnt', to_jsonb(public.durak_cnt(_id, _pl2)));
+  if cardinality(_pl2) < 2 then
+    update public.games
+       set status = 'finished', result = 'resign', winner = _pl2[1], turn = null,
+           state = _state || jsonb_build_object('why', 'left', 'fool', null, 'att', null, 'def', null,
+                     'last', jsonb_build_object('by', _uid, 'act', 'left')),
+           move_no = move_no + 1, updated_at = now()
+     where id = _id returning * into _g;
+    return _g;
+  end if;
+  update public.games set state = _state, move_no = move_no + 1, updated_at = now() where id = _id returning * into _g;
+  return public.durak_advance(_id, _next, case when _def = _uid then null else _def end, false, _next,
+           jsonb_build_object('by', _uid, 'act', 'left'));
+end $$;
+
+revoke all on function public.durak_deck(), public.durak_rank(text), public.durak_beats(text, text, text), public.durak_next(uuid[], uuid[], int),
+  public.durak_cnt(uuid, uuid[]), public.durak_draw(uuid, int), public.durak_next_attacker(uuid, uuid[], uuid[], uuid, uuid, uuid[], jsonb),
+  public.durak_advance(uuid, uuid, uuid, boolean, uuid, jsonb), public.durak_resolve(uuid, boolean), public.durak_begin(uuid),
+  public.durak_move(uuid, jsonb), public.durak_remove(uuid, uuid) from public, anon, authenticated;

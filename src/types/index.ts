@@ -142,7 +142,7 @@ export interface Attachment {
   avatar_url?: string | null;
 }
 
-export type GameKind = "tictactoe" | "battleship" | "chess" | "cards" | "quiz" | "mafia" | "react" | "race" | "pool" | "story";
+export type GameKind = "tictactoe" | "battleship" | "chess" | "cards" | "quiz" | "mafia" | "react" | "race" | "pool" | "story" | "durak";
 
 /** Игра в чате. Ходы делает только сервер (функции game_*), телефон лишь показывает состояние. */
 export interface Game {

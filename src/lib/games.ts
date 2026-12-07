@@ -4,7 +4,7 @@ export interface GameMeta {
   kind: GameKind;
   title: string;
   /** иконка Ionicons */
-  icon: "close" | "boat" | "extension-puzzle" | "albums" | "bulb" | "skull" | "flash" | "speedometer" | "ellipse" | "map";
+  icon: "close" | "boat" | "extension-puzzle" | "albums" | "bulb" | "skull" | "flash" | "speedometer" | "ellipse" | "map" | "layers";
   color: string;
   /** второй, более тёмный цвет плитки (переход от color к нему) */
   color2: string;
@@ -21,12 +21,13 @@ export const GAMES: GameMeta[] = [
   { kind: "tictactoe", title: "Крестики-нолики", icon: "close", color: "#7C5CFF", color2: "#5B3FE0", ready: true, blurb: "Быстрая партия на троих в ряд", who: "2 игрока" },
   { kind: "battleship", title: "Морской бой", icon: "boat", color: "#0EA5E9", color2: "#0369A1", ready: true, blurb: "Классика 10×10, корабли расставятся сами", who: "2 игрока" },
   { kind: "chess", title: "Шахматы", icon: "extension-puzzle", color: "#F59E0B", color2: "#B45309", ready: true, blurb: "Все правила: шах, мат, рокировка, ничья", who: "2 игрока" },
-  { kind: "cards", title: "Карты", icon: "albums", color: "#EC4899", color2: "#BE185D", ready: true, blurb: "Свои карты и правила, у каждой особая сила", who: "до 6 игроков" },
+  { kind: "cards", title: "UNO", icon: "albums", color: "#EC4899", color2: "#BE185D", ready: true, blurb: "Сбросьте карты первым: цвета, пропуски, +2 и +4", who: "до 6 игроков" },
   { kind: "quiz", title: "Викторина", icon: "bulb", color: "#14B8A6", color2: "#0F766E", ready: true, blurb: "10 вопросов, быстрый ответ — больше очков", who: "до 6 игроков" },
   { kind: "mafia", title: "Мафия", icon: "skull", color: "#E5484D", color2: "#7F1D1D", ready: true, blurb: "Ночь, день, голосование: найдите мафию", who: "5–12 игроков", groupOnly: true },
   { kind: "react", title: "Реакция", icon: "flash", color: "#F97316", color2: "#C2410C", ready: true, blurb: "5 раундов: жмите, как только загорится зелёный", who: "2–6 игроков" },
   { kind: "race", title: "Гонки", icon: "speedometer", color: "#84CC16", color2: "#3F6212", ready: true, blurb: "Выбирайте передачу: риск или надёжность", who: "2–6 игроков" },
   { kind: "pool", title: "Бильярд", icon: "ellipse", color: "#16A34A", color2: "#14532D", ready: true, blurb: "Партия по очереди: забивайте шары", who: "2 игрока" },
+  { kind: "durak", title: "Дурак", icon: "layers", color: "#2563EB", color2: "#1E3A8A", ready: true, blurb: "Подкидной: отбивайтесь и не останьтесь с картами", who: "2–6 игроков" },
   { kind: "story", title: "Приключение", icon: "map", color: "#8B5CF6", color2: "#5B21B6", ready: true, blurb: "Общая история: решает ваше голосование", who: "2–6 игроков" },
 ];
 
@@ -34,7 +35,7 @@ export const GAMES: GameMeta[] = [
 export const SOON_GAMES: { title: string; text: string }[] = [];
 
 /** Игры, в которые играют не вдвоём, а компанией (список игроков лежит в самой игре). */
-export const isPartyKind = (kind?: string) => kind === "cards" || kind === "quiz" || kind === "mafia" || kind === "react" || kind === "race" || kind === "pool" || kind === "story";
+export const isPartyKind = (kind?: string) => kind === "cards" || kind === "quiz" || kind === "mafia" || kind === "react" || kind === "race" || kind === "pool" || kind === "story" || kind === "durak";
 
 /** Кто сейчас в игре. */
 export const gamePlayers = (g: Game | null): string[] =>
@@ -103,6 +104,14 @@ export const gameStatusText = (g: Game | null, myId?: string): { text: string; t
       if (g.state?.ph !== "wait") return { text: `${head}: результаты`, tone: "neutral" };
       return got.includes(myId as string) ? { text: `${head}: нажато`, tone: "neutral" } : { text: `${head}: ждите зелёный`, tone: "mine" };
     }
+    if (g.kind === "durak") {
+      if (!iAmPlayer) return { text: "Идёт игра в дурака", tone: "neutral" };
+      if (g.turn !== myId) return { text: "Ход другого игрока", tone: "neutral" };
+      const taking = !!g.state?.taking;
+      if (g.state?.def === myId) return { text: "Вы отбиваетесь", tone: "mine" };
+      const empty = !Array.isArray(g.state?.tbl) || g.state.tbl.length === 0;
+      return { text: empty ? "Ваша атака" : taking ? "Можно подкинуть: защитник берёт" : "Можно подкинуть карту", tone: "mine" };
+    }
     if (g.kind === "mafia") {
       const ph = g.state?.ph as string | undefined;
       const rn = Number(g.state?.rn) || 1;
@@ -119,6 +128,11 @@ export const gameStatusText = (g: Game | null, myId?: string): { text: string; t
   if (g.kind === "story" && g.result !== "resign") {
     const won = g.state?.outcome === "win";
     return { text: won ? (iAmPlayer ? "Вы справились вместе" : "Команда справилась") : "Приключение не удалось", tone: iAmPlayer ? (won ? "good" : "bad") : "neutral" };
+  }
+  if (g.kind === "durak" && g.result !== "resign") {
+    if (g.result === "draw" || !g.state?.fool) return { text: "Ничья: все вышли одновременно", tone: "neutral" };
+    if (!iAmPlayer) return { text: "Игра окончена", tone: "neutral" };
+    return g.state.fool === myId ? { text: "Вы остались дураком", tone: "bad" } : { text: "Вы вышли из игры: дурак не вы", tone: "good" };
   }
   if (g.result === "draw") return { text: g.kind === "chess" ? CHESS_DRAW[g.state?.why as string] || "Ничья" : "Ничья", tone: "neutral" };
   if (g.kind === "mafia") {
