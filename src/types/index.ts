@@ -201,6 +201,49 @@ export interface LeaderRow {
   won: number;
 }
 
+/** Сезон соревнований (supabase/seasons.sql). */
+export interface SeasonTop {
+  place: number;
+  user_id: string;
+  display_name: string;
+  username: string | null;
+  avatar_url: string | null;
+  points: number;
+  wins: number;
+  games: number;
+  /** сыграно достаточно, чтобы претендовать на приз */
+  eligible: boolean;
+}
+export interface SeasonPrizeRow {
+  place: number;
+  user_id: string;
+  display_name: string;
+  avatar_url: string | null;
+  points: number;
+  tier: PremiumTier | null;
+  days: number | null;
+  avix: number | null;
+}
+export interface SeasonInfo {
+  id: number;
+  starts_at: string;
+  ends_at: string;
+  /** время сервера: по нему считаем, сколько осталось, чтобы не зависеть от часов телефона */
+  now: string;
+  my: { points: number; games: number; wins: number; opponents: number; place: number | null; eligible: boolean };
+  top: SeasonTop[];
+  last: SeasonPrizeRow[];
+  last_id: number | null;
+}
+export interface SeasonPrizeNote {
+  season_id: number;
+  place: number;
+  tier: PremiumTier | null;
+  days: number | null;
+  avix: number | null;
+  points: number;
+}
+
 /** sent = ✓, delivered = ✓✓ (grey), read = ✓✓ (coloured), failed = не отправлено */
 export type MessageStatus = "sending" | "sent" | "delivered" | "read" | "failed";
 // sending — уходит на сервер; sent — принято сервером; delivered — устройство получателя подтвердило получение;

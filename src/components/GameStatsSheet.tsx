@@ -9,6 +9,7 @@ import { BottomSheet } from "./BottomSheet";
 import { PressableScale } from "./PressableScale";
 import { Avatar } from "./Avatar";
 import { GameIcon } from "./GameIcon";
+import { SeasonPanel } from "./SeasonPanel";
 import * as api from "../lib/api";
 import { GAMES, gameMeta } from "../lib/games";
 import { ACHIEVEMENTS, isRatedKind, ratingTitle, RATED_KINDS } from "../lib/gameStats";
@@ -20,7 +21,7 @@ interface Props {
   onClose: () => void;
 }
 
-type Tab = "me" | "top";
+type Tab = "season" | "me" | "top";
 type Board = "all" | GameKind;
 
 const BOARDS: { key: Board; label: string }[] = [{ key: "all", label: "Все игры" }, ...RATED_KINDS.map((k) => ({ key: k as Board, label: gameMeta(k).title }))];
@@ -31,7 +32,7 @@ const winsWord = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? "победа"
 export const GameStatsSheet: React.FC<Props> = ({ visible, onClose }) => {
   const { c } = useTheme();
   const { user } = useAuth();
-  const [tab, setTab] = useState<Tab>("me");
+  const [tab, setTab] = useState<Tab>("season");
   const [board, setBoard] = useState<Board>("all");
   const [stats, setStats] = useState<GameStat[]>([]);
   const [earned, setEarned] = useState<string[]>([]);
@@ -109,14 +110,17 @@ export const GameStatsSheet: React.FC<Props> = ({ visible, onClose }) => {
     <BottomSheet visible={visible} onClose={onClose} heightRatio={0.92}>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Text maxFontSizeMultiplier={1.2} style={{ color: c.text, fontFamily: FONT_DISPLAY, fontSize: 26, lineHeight: 32 }}>
-          Рейтинг и достижения
+          Рейтинг и сезон
         </Text>
         <View style={[styles.segWrap, { backgroundColor: c.surfaceAlt }]}>
-          {seg("me", "Мои результаты")}
+          {seg("season", "Сезон")}
+          {seg("me", "Результаты")}
           {seg("top", "Лидеры")}
         </View>
 
-        {tab === "me" ? (
+        {tab === "season" ? (
+          <SeasonPanel active={visible} />
+        ) : tab === "me" ? (
           <>
             <View style={styles.hero}>
               <LinearGradient colors={["#5B2FE8", "#3B5FEA", "#2F78E0"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />

@@ -1,4 +1,4 @@
-import React, { useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Animated, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -10,6 +10,10 @@ import { TierPill } from "../components/Badges";
 import { hasPremium, PremiumTier } from "../types";
 import { EFFECT_COUNTS } from "../lib/emojiEffects";
 import { ND } from "../lib/anim";
+import { PressableScale } from "../components/PressableScale";
+import { useToast } from "../context/ToastContext";
+import * as api from "../lib/api";
+import { AVIX, AVIX_PACKS, AvixPack, avixText } from "../lib/avix";
 
 interface Props {
   onClose: () => void;
@@ -157,8 +161,40 @@ const SOON: FeatureItem[] = [];
 
 export const PremiumScreen: React.FC<Props> = ({ onClose }) => {
   const { c } = useTheme();
-  const { user } = useAuth();
+  const { user, refreshProfile } = useAuth();
+  const { showToast } = useToast();
   const insets = useSafeAreaInsets();
+  const [balance, setBalance] = useState<number | null>(null);
+  const [pending, setPending] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    api.avixBalance().then((b) => alive && setBalance(b));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  /** Первое нажатие выбирает пакет, второе подтверждает обмен: так не обменяешь случайно. */
+  const buy = async (pack: AvixPack) => {
+    if (busy) return;
+    if (pending !== pack.days) {
+      setPending(pack.days);
+      return;
+    }
+    setBusy(true);
+    const r = await api.avixBuyPro(pack.days);
+    setBusy(false);
+    setPending(null);
+    if (r.error) {
+      showToast(r.error, "alert-circle");
+      return;
+    }
+    if (r.balance != null) setBalance(r.balance);
+    await refreshProfile().catch(() => null);
+    showToast(`Pro продлён: ${pack.label.toLowerCase()}`, "checkmark-circle");
+  };
   const scrollY = useRef(new Animated.Value(0)).current;
   const isPremium = hasPremium(user);
 
@@ -217,6 +253,48 @@ export const PremiumScreen: React.FC<Props> = ({ onClose }) => {
           ))}
         </View>
 
+        {/* Обмен Avix на Pro: валюту дают за призовые места в сезонах игр */}
+        {balance != null && (
+          <View style={[styles.shop, { backgroundColor: c.surface }]}>
+            <View style={styles.shopHead}>
+              <View style={[styles.featureIcon, { backgroundColor: "#14B8A6" }]}>
+                <Ionicons name="diamond" size={20} color="#fff" />
+              </View>
+              <View style={styles.featureText}>
+                <Text style={[styles.featureTitle, { color: c.text }]}>{AVIX}</Text>
+                <Text style={[styles.featureDesc, { color: c.textSecondary }]}>
+                  Награда за призовые места в сезонах игр. Меняйте на Pro. Если у вас Premium, срок продлится, а тариф останется Premium.
+                </Text>
+              </View>
+            </View>
+            <Text maxFontSizeMultiplier={1.2} style={[styles.shopBalance, { color: c.text }]}>
+              У вас: {avixText(balance)}
+            </Text>
+            {AVIX_PACKS.map((p) => {
+              const can = balance >= p.price;
+              const sel = pending === p.days;
+              return (
+                <View key={p.days} style={[styles.pack, { backgroundColor: c.surfaceAlt }]}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: c.text, fontWeight: "700", fontSize: 15 }}>Pro: {p.label.toLowerCase()}</Text>
+                    <Text style={{ color: c.textSecondary, fontSize: 13, marginTop: 2 }}>{avixText(p.price)}</Text>
+                  </View>
+                  <PressableScale
+                    scaleTo={0.96}
+                    disabled={!can || busy}
+                    onPress={() => buy(p)}
+                    accessibilityRole="button"
+                    accessibilityLabel={sel ? `Подтвердить обмен: Pro ${p.label}` : `Обменять на Pro ${p.label}`}
+                    style={[styles.packBtn, { backgroundColor: !can ? c.border : sel ? "#16A34A" : c.accent, opacity: busy && sel ? 0.7 : 1 }]}
+                  >
+                    <Text style={{ color: can ? "#fff" : c.textMuted, fontWeight: "800", fontSize: 14 }}>{sel ? "Подтвердить" : can ? "Обменять" : "Мало"}</Text>
+                  </PressableScale>
+                </View>
+              );
+            })}
+          </View>
+        )}
+
         {/* Soon */}
         {SOON.length > 0 && <Text style={[styles.soonTitle, { color: c.textSecondary }]}>Скоро</Text>}
         <View>
@@ -245,7 +323,7 @@ export const PremiumScreen: React.FC<Props> = ({ onClose }) => {
             <View style={styles.featureText}>
               <Text style={[styles.featureTitle, { color: c.text }]}>Ранний доступ</Text>
               <Text style={[styles.featureDesc, { color: c.textSecondary }]}>
-                Подписка пока не продаётся: возможности Premium открывает команда AVYRON. Когда появится оформление, оно будет прямо здесь.
+                Подписка за деньги пока не продаётся. Pro можно получить за Avix, выиграв призовое место в сезоне игр, а Premium выдаёт команда AVYRON. Когда появится оформление, оно будет прямо здесь.
               </Text>
             </View>
           </View>
@@ -311,6 +389,11 @@ const styles = StyleSheet.create({
   featureText: { flex: 1, marginLeft: 14 },
   featureTitle: { fontSize: 16, fontWeight: "700" },
   featureDesc: { fontSize: 13, marginTop: 3, lineHeight: 18 },
+  shop: { marginHorizontal: 12, marginTop: 4, marginBottom: 8, borderRadius: 16, padding: 14 },
+  shopHead: { flexDirection: "row", alignItems: "center" },
+  shopBalance: { fontSize: 20, fontWeight: "800", marginTop: 14, marginBottom: 10 },
+  pack: { flexDirection: "row", alignItems: "center", borderRadius: 14, paddingVertical: 10, paddingLeft: 14, paddingRight: 10, marginTop: 8 },
+  packBtn: { minWidth: 112, height: 40, paddingHorizontal: 14, borderRadius: 20, alignItems: "center", justifyContent: "center" },
   statusCard: { flexDirection: "row", alignItems: "center", marginHorizontal: 12, marginTop: 12, borderRadius: 16, padding: 14 },
   soonTitle: { fontSize: 13, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6, marginTop: 20, marginBottom: 4, marginLeft: 20 },
   soonPill: { paddingHorizontal: 8, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center", marginLeft: 8 },

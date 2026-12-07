@@ -1,5 +1,5 @@
 import { isSupabaseConfigured, supabase } from "./supabase";
-import { AdminReport, AdminStats, AdminUser, BlockedUser, Chat, DeviceRecord, ForwardedFrom, Game, GameKind, GameResultRow, GameStat, LeaderRow, Message, PremiumTier, Profile, ReportReason, ReportStatus, ReportTarget, Story, StoryMedia } from "../types";
+import { AdminReport, AdminStats, AdminUser, BlockedUser, Chat, DeviceRecord, ForwardedFrom, Game, GameKind, GameResultRow, GameStat, LeaderRow, Message, PremiumTier, Profile, ReportReason, ReportStatus, ReportTarget, SeasonInfo, SeasonPrizeNote, Story, StoryMedia } from "../types";
 import { BanStatus } from "./device";
 import { DEMO_CONTACTS, DEMO_USER } from "./mockData";
 
@@ -882,6 +882,36 @@ export const gameLeaderboard = async (kind: GameKind | null, limit = 30): Promis
   const { data, error } = await supabase.rpc("game_leaderboard", { _kind: kind, _limit: limit });
   if (error) return [];
   return (data as LeaderRow[]) || [];
+};
+// Сезоны и Avix (supabase/seasons.sql). Если файл ещё не выполнен на сервере, вместо ошибки получаем пустой ответ.
+export const seasonCurrent = async (): Promise<SeasonInfo | null> => {
+  if (!isSupabaseConfigured) return null;
+  const { data, error } = await supabase.rpc("season_current");
+  if (error || !data) return null;
+  return data as SeasonInfo;
+};
+export const seasonPrizesUnseen = async (): Promise<SeasonPrizeNote[]> => {
+  if (!isSupabaseConfigured) return [];
+  const { data, error } = await supabase.rpc("season_prizes_unseen");
+  if (error) return [];
+  return (data as SeasonPrizeNote[]) || [];
+};
+export const seasonPrizesSeen = async (): Promise<void> => {
+  if (!isSupabaseConfigured) return;
+  await supabase.rpc("season_prizes_seen");
+};
+export const avixBalance = async (): Promise<number | null> => {
+  if (!isSupabaseConfigured) return null;
+  const { data, error } = await supabase.rpc("avix_balance");
+  if (error) return null;
+  return Number(data) || 0;
+};
+/** Обмен Avix на Pro. Цену проверяет сервер. Возвращает новый баланс или текст ошибки. */
+export const avixBuyPro = async (days: number): Promise<{ balance?: number; error?: string }> => {
+  if (!isSupabaseConfigured) return { error: "Нет связи с сервером" };
+  const { data, error } = await supabase.rpc("avix_buy_pro", { _days: days });
+  if (error) return { error: error.message || "Не получилось обменять" };
+  return { balance: Number((data as { balance: number }).balance) };
 };
 /** Игры для компании: создатель начинает игру, когда все собрались. */
 export const partyStart = (id: string) => gameRpc("party_start", { _id: id });
