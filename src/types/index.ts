@@ -224,19 +224,46 @@ export interface SeasonPrizeRow {
   days: number | null;
   avix: number | null;
 }
+/** Вид соревнования: двухнедельное или месячное. */
+export type SeasonKind = "biweek" | "month";
+/** Один шаг плана призов: за какое место что дают (подписка и/или Avix). Список приходит с сервера (season_plan). */
+export interface PrizeStep {
+  place: number;
+  tier?: PremiumTier | null;
+  days?: number | null;
+  avix?: number | null;
+}
 export interface SeasonInfo {
-  id: number;
-  starts_at: string;
-  ends_at: string;
+  /** идёт ли сейчас соревнование: его запускает владелец, само оно не начинается */
+  active: boolean;
+  id: number | null;
+  kind: SeasonKind | null;
+  starts_at: string | null;
+  ends_at: string | null;
   /** время сервера: по нему считаем, сколько осталось, чтобы не зависеть от часов телефона */
   now: string;
+  /** пороги допуска к призу и лимит партий с одним соперником (null, если соревнования нет) */
+  rules: { min_games: number; min_opps: number; pair_cap: number } | null;
+  /** призы идущего соревнования */
+  plan: PrizeStep[] | null;
+  /** призы обоих видов: показываем, пока соревнования нет */
+  plans: Record<SeasonKind, PrizeStep[]>;
   my: { points: number; games: number; wins: number; opponents: number; place: number | null; eligible: boolean };
   top: SeasonTop[];
   last: SeasonPrizeRow[];
   last_id: number | null;
+  last_kind: SeasonKind | null;
+}
+/** Для панели владельца (admin_season_overview). */
+export interface AdminSeasonOverview {
+  active: { id: number; kind: SeasonKind; starts_at: string; ends_at: string; now: string; players: number; eligible: number } | null;
+  plans: Record<SeasonKind, PrizeStep[]>;
+  rules: Record<SeasonKind, { days: number; min_games: number; min_opps: number; pair_cap: number }>;
+  history: { id: number; kind: SeasonKind; starts_at: string; closed_at: string | null; winners: number }[];
 }
 export interface SeasonPrizeNote {
   season_id: number;
+  kind?: SeasonKind;
   place: number;
   tier: PremiumTier | null;
   days: number | null;

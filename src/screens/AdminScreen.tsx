@@ -9,6 +9,7 @@ import { BottomSheet } from "../components/BottomSheet";
 import { IconButton } from "../components/IconButton";
 import { PressableScale } from "../components/PressableScale";
 import { ReportsPanel } from "../components/ReportsPanel";
+import { AdminSeasonPanel } from "../components/AdminSeasonPanel";
 import { ProfileBadges, RolePill, TierPill } from "../components/Badges";
 import { SearchBar } from "../components/SearchBar";
 import { useTheme } from "../theme/ThemeContext";
@@ -59,7 +60,7 @@ export const AdminScreen: React.FC<Props> = ({ onClose }) => {
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   // вкладки «Люди» и «Жалобы»; на второй виден счётчик нерассмотренных жалоб
-  const [tab, setTab] = useState<"people" | "reports">("people");
+  const [tab, setTab] = useState<"people" | "reports" | "games">("people");
   const [openReports, setOpenReports] = useState(0);
 
   const reqId = useRef(0);
@@ -178,25 +179,30 @@ export const AdminScreen: React.FC<Props> = ({ onClose }) => {
       </View>
 
       <View style={[styles.tabs, { backgroundColor: c.surface, borderBottomColor: c.border }]}>
-        {(["people", "reports"] as const).map((t) => (
-          <PressableScale
-            key={t}
-            onPress={() => setTab(t)}
-            scaleTo={0.97}
-            style={[styles.tab, tab === t && { borderBottomColor: c.accent }]}
-            accessibilityLabel={t === "people" ? "Люди" : "Жалобы"}
-          >
-            <Text style={{ color: tab === t ? c.accent : c.textSecondary, fontWeight: "700", fontSize: 15 }}>{t === "people" ? "Люди" : "Жалобы"}</Text>
-            {t === "reports" && openReports > 0 && (
-              <View style={[styles.tabBadge, { backgroundColor: c.danger }]}>
-                <Text style={{ color: "#fff", fontSize: 11.5, fontWeight: "800" }}>{openReports > 99 ? "99+" : openReports}</Text>
-              </View>
-            )}
-          </PressableScale>
-        ))}
+        {(isOwner ? (["people", "reports", "games"] as const) : (["people", "reports"] as const)).map((t) => {
+          const label = t === "people" ? "Люди" : t === "reports" ? "Жалобы" : "Соревнования";
+          return (
+            <PressableScale
+              key={t}
+              onPress={() => setTab(t)}
+              scaleTo={0.97}
+              style={[styles.tab, tab === t && { borderBottomColor: c.accent }]}
+              accessibilityLabel={label}
+            >
+              <Text style={{ color: tab === t ? c.accent : c.textSecondary, fontWeight: "700", fontSize: 15 }}>{label}</Text>
+              {t === "reports" && openReports > 0 && (
+                <View style={[styles.tabBadge, { backgroundColor: c.danger }]}>
+                  <Text style={{ color: "#fff", fontSize: 11.5, fontWeight: "800" }}>{openReports > 99 ? "99+" : openReports}</Text>
+                </View>
+              )}
+            </PressableScale>
+          );
+        })}
       </View>
 
-      {tab === "reports" ? (
+      {tab === "games" && isOwner ? (
+        <AdminSeasonPanel />
+      ) : tab === "reports" ? (
         <ReportsPanel onOpenUser={openReportedUser} onOpenCount={setOpenReports} />
       ) : (
       <FlatList

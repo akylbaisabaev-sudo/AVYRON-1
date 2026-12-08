@@ -83,20 +83,29 @@ export const GamePickerSheet: React.FC<Props> = ({ visible, onClose, onPick, gro
               onOpenStats();
             }}
             accessibilityRole="button"
-            accessibilityLabel={`Сезон ${season.info.id}, осталось ${season.left}`}
+            accessibilityLabel={season.info.active ? `Соревнование ${season.info.id}, осталось ${season.left}` : "Соревнования, скоро новое"}
             containerStyle={{ marginTop: 16 }}
             style={styles.season}
           >
-            <LinearGradient colors={["#F59E0B", "#EC4899", "#7C3AED"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+            <LinearGradient
+              colors={!season.info.active ? ["#475569", "#6D28D9"] : season.info.kind === "month" ? ["#FBBF24", "#F97316", "#DB2777"] : ["#F59E0B", "#EC4899", "#7C3AED"]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
             <Ionicons name="trophy" size={26} color="#fff" />
             <View style={{ flex: 1, marginLeft: 12 }}>
               <Text maxFontSizeMultiplier={1.2} style={{ color: "#fff", fontWeight: "800", fontSize: 15 }}>
-                Сезон №{season.info.id}: осталось {season.left}
+                {season.info.active
+                  ? `${season.info.kind === "month" ? "Месячное" : "Двухнедельное"} соревнование: осталось ${season.left}`
+                  : "Скоро новое соревнование"}
               </Text>
               <Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ color: "rgba(255,255,255,0.92)", fontSize: 12.5, marginTop: 2 }}>
-                {season.info.my.points > 0
-                  ? `Вы ${season.info.my.place ? `на ${season.info.my.place} месте, ` : ""}${season.info.my.points} очков`
-                  : "Призы: Premium, Pro и Avix. Сыграйте партию!"}
+                {!season.info.active
+                  ? "Призы: Premium, Pro и Avix. Посмотрите правила"
+                  : season.info.my.points > 0
+                    ? `Вы ${season.info.my.place ? `на ${season.info.my.place} месте, ` : ""}${season.info.my.points} очков`
+                    : "Призы: Premium, Pro и Avix. Сыграйте партию!"}
               </Text>
             </View>
             <Ionicons name="chevron-forward" size={20} color="#fff" />

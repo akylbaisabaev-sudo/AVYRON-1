@@ -1,5 +1,5 @@
 import { isSupabaseConfigured, supabase } from "./supabase";
-import { AdminReport, AdminStats, AdminUser, BlockedUser, Chat, DeviceRecord, ForwardedFrom, Game, GameKind, GameResultRow, GameStat, LeaderRow, Message, PremiumTier, Profile, ReportReason, ReportStatus, ReportTarget, SeasonInfo, SeasonPrizeNote, Story, StoryMedia } from "../types";
+import { AdminReport, AdminSeasonOverview, AdminStats, AdminUser, BlockedUser, Chat, DeviceRecord, ForwardedFrom, Game, GameKind, GameResultRow, GameStat, LeaderRow, Message, PremiumTier, Profile, ReportReason, ReportStatus, ReportTarget, SeasonInfo, SeasonKind, SeasonPrizeNote, Story, StoryMedia } from "../types";
 import { BanStatus } from "./device";
 import { DEMO_CONTACTS, DEMO_USER } from "./mockData";
 
@@ -889,6 +889,22 @@ export const seasonCurrent = async (): Promise<SeasonInfo | null> => {
   const { data, error } = await supabase.rpc("season_current");
   if (error || !data) return null;
   return data as SeasonInfo;
+};
+/** Панель владельца: запуск, завершение и отмена соревнований (supabase/seasons.sql, раздел 8). */
+export const adminSeasonOverview = async (): Promise<AdminSeasonOverview> => {
+  const { data, error } = await supabase.rpc("admin_season_overview");
+  if (error) throw new Error(error.message || "Не удалось загрузить соревнования");
+  return data as AdminSeasonOverview;
+};
+export const adminSeasonStart = async (kind: SeasonKind): Promise<void> => {
+  const { error } = await supabase.rpc("admin_season_start", { _kind: kind });
+  if (error) throw new Error(error.message || "Не удалось запустить соревнование");
+};
+/** award = true: подвести итоги и выдать призы; false: отменить без призов. Возвращает, сколько призов выдано. */
+export const adminSeasonFinish = async (award: boolean): Promise<number> => {
+  const { data, error } = await supabase.rpc("admin_season_finish", { _award: award });
+  if (error) throw new Error(error.message || "Не удалось завершить соревнование");
+  return Number(data) || 0;
 };
 export const seasonPrizesUnseen = async (): Promise<SeasonPrizeNote[]> => {
   if (!isSupabaseConfigured) return [];
