@@ -1,7 +1,8 @@
 // ════════════════════════════════════════════════════════════════════════════
 //  AVYRON — отправка уведомлений (Supabase Edge Function «notify»)
 //
-//  Приложение зовёт эту функцию, когда человек отправил сообщение или звонит.
+//  Приложение зовёт эту функцию, когда человек отправил сообщение, звонит, сходил в игре или когда пора
+//  разослать уведомления соревнования (тип «tournament»).
 //  Функция проверяет права, находит устройства получателей и шлёт им push.
 //
 //  Устройства двух видов:
@@ -72,6 +73,142 @@ interface Target {
   kind: string | null;
 }
 
+/** Одна рассылка: кому, что написать и куда вести по нажатию. plain — показывать текст всегда (даже если человек скрыл превью сообщений). */
+interface Batch {
+  recipients: string[];
+  title: string;
+  text: string;
+  chatIdForTap: string;
+  isCall: boolean;
+  /** кого исключить (того, кто сам зовёт) */
+  skipId: string;
+  plain?: boolean;
+  /** метка уведомления в браузере: одинаковые метки заменяют друг друга */
+  tag?: string;
+}
+
+async function deliver(admin: any, B: Batch): Promise<{ sent: number; dropped: number }> {
+  const recipients = [...new Set(B.recipients)].filter((id) => id && id !== B.skipId);
+  if (recipients.length === 0) return { sent: 0, dropped: 0 };
+
+  // ── настройки получателей ─────────────────────────────────────────────────
+  const { data: prefs } = await admin
+    .from("profiles")
+    .select("id, push_messages, push_calls, push_preview, allow_calls")
+    .in("id", recipients);
+
+  const allowed = new Map<string, { preview: boolean }>();
+  for (const p of (prefs as any[]) || []) {
+    const on = B.isCall ? p.push_calls !== false && p.allow_calls !== false : p.push_messages !== false;
+    if (on) allowed.set(p.id, { preview: p.push_preview !== false });
+  }
+  if (allowed.size === 0) return { sent: 0, dropped: 0 };
+
+  // Заблокированным не шлём.
+  const { data: bans } = await admin
+    .from("bans")
+    .select("user_id, until")
+    .in("user_id", [...allowed.keys()]);
+  for (const b of (bans as any[]) || []) {
+    if (!b.until || new Date(b.until) > new Date()) allowed.delete(b.user_id);
+  }
+  if (allowed.size === 0) return { sent: 0, dropped: 0 };
+
+  // ── устройства ────────────────────────────────────────────────────────────
+  const { data: subs } = await admin
+    .from("push_subscriptions")
+    .select("user_id, endpoint, p256dh, auth_key, kind")
+    .in("user_id", [...allowed.keys()]);
+
+  const list = ((subs as any[]) || []) as Target[];
+  if (list.length === 0) return { sent: 0, dropped: 0 };
+
+  // ── отправка ──────────────────────────────────────────────────────────────
+  let sent = 0;
+  let dropped = 0;
+
+  const bodyFor = (userId: string) =>
+    B.isCall || B.plain ? B.text : allowed.get(userId)?.preview !== false && B.text ? B.text : "Новое сообщение";
+
+  const dropDead = async (endpoint: string) => {
+    dropped++;
+    await admin.rpc("drop_dead_subscription", { _endpoint: endpoint }).then(() => {});
+  };
+
+  // браузеры
+  const web = list.filter((s) => s.kind !== "expo" && s.p256dh && s.auth_key);
+  const webJobs = !webPushReady
+    ? []
+    : web.map(async (s) => {
+        const payload = JSON.stringify({
+          type: B.isCall ? "call" : "message",
+          title: B.title,
+          body: bodyFor(s.user_id),
+          url: "/",
+          chatId: B.chatIdForTap || undefined,
+          tag: B.isCall ? "nova-call" : B.tag ?? `nova-msg-${s.user_id}`,
+        });
+        try {
+          await webpush.sendNotification(
+            { endpoint: s.endpoint, keys: { p256dh: s.p256dh!, auth: s.auth_key! } },
+            payload,
+            { TTL: B.isCall ? 45 : 86400, urgency: B.isCall ? "high" : "normal" }
+          );
+          sent++;
+        } catch (err: any) {
+          const code = err?.statusCode;
+          // 404/410 — браузер отозвал подписку, убираем её
+          if (code === 404 || code === 410) await dropDead(s.endpoint);
+        }
+      });
+
+  // телефоны: Expo принимает до 100 уведомлений за один запрос
+  const phones = list.filter((s) => s.kind === "expo");
+  const phoneJobs: Promise<void>[] = [];
+  for (let i = 0; i < phones.length; i += 100) {
+    const chunk = phones.slice(i, i + 100);
+    phoneJobs.push(
+      (async () => {
+        const messages = chunk.map((s) => ({
+          to: s.endpoint,
+          title: B.title,
+          body: bodyFor(s.user_id),
+          sound: "default",
+          priority: "high",
+          ttl: B.isCall ? 45 : 86400,
+          channelId: B.isCall ? "calls" : "messages",
+          data: { type: B.isCall ? "call" : "message", chatId: B.chatIdForTap || undefined },
+        }));
+        try {
+          const res = await fetch(EXPO_PUSH_URL, {
+            method: "POST",
+            headers: {
+              Accept: "application/json",
+              "Content-Type": "application/json",
+              ...(EXPO_ACCESS_TOKEN ? { Authorization: `Bearer ${EXPO_ACCESS_TOKEN}` } : {}),
+            },
+            body: JSON.stringify(messages),
+          });
+          const out: any = await res.json().catch(() => null);
+          const tickets: any[] = Array.isArray(out?.data) ? out.data : [];
+          for (let k = 0; k < chunk.length; k++) {
+            const t = tickets[k];
+            if (t?.status === "ok") sent++;
+            // DeviceNotRegistered — приложение удалено или токен устарел
+            else if (t?.details?.error === "DeviceNotRegistered") await dropDead(chunk[k].endpoint);
+          }
+        } catch {
+          /* не шумим: уведомление — приятное дополнение */
+        }
+      })()
+    );
+  }
+
+  await Promise.all([...webJobs, ...phoneJobs]);
+
+  return { sent, dropped };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "method not allowed" }, 405);
@@ -98,6 +235,30 @@ Deno.serve(async (req) => {
     body = await req.json();
   } catch {
     return json({ error: "bad request" }, 400);
+  }
+
+  // ── соревнование: разослать накопившиеся уведомления (запись, повторный выбор игры, ваш матч, призы) ──
+  if (body.type === "tournament") {
+    const { data: rows, error } = await admin.rpc("tourney_notices_claim", { _limit: 200 });
+    if (error) return json({ error: "tournament notices unavailable" }, 500);
+    const groups = new Map<string, Batch>();
+    for (const r of ((rows as any[]) || [])) {
+      const key = `${r.title}|${r.body}|${r.chat_id ?? ""}`;
+      let g = groups.get(key);
+      if (!g) {
+        g = { recipients: [], title: clean(r.title, 80), text: clean(r.body, 200), chatIdForTap: r.chat_id ?? "", isCall: false, skipId: "", plain: true, tag: `avyron-tourney-${groups.size}` };
+        groups.set(key, g);
+      }
+      g.recipients.push(r.user_id);
+    }
+    let sent = 0;
+    let dropped = 0;
+    for (const g of groups.values()) {
+      const o = await deliver(admin, g);
+      sent += o.sent;
+      dropped += o.dropped;
+    }
+    return json({ notices: ((rows as any[]) || []).length, sent, dropped });
   }
 
   // ── имя отправителя ───────────────────────────────────────────────────────
@@ -266,123 +427,5 @@ Deno.serve(async (req) => {
     return json({ error: "unknown type" }, 400);
   }
 
-  recipients = [...new Set(recipients)].filter((id) => id && id !== me.id);
-  if (recipients.length === 0) return json({ sent: 0 });
-
-  // ── настройки получателей ─────────────────────────────────────────────────
-  const { data: prefs } = await admin
-    .from("profiles")
-    .select("id, push_messages, push_calls, push_preview, allow_calls")
-    .in("id", recipients);
-
-  const allowed = new Map<string, { preview: boolean }>();
-  for (const p of (prefs as any[]) || []) {
-    const on = isCall ? p.push_calls !== false && p.allow_calls !== false : p.push_messages !== false;
-    if (on) allowed.set(p.id, { preview: p.push_preview !== false });
-  }
-  if (allowed.size === 0) return json({ sent: 0 });
-
-  // Заблокированным не шлём.
-  const { data: bans } = await admin
-    .from("bans")
-    .select("user_id, until")
-    .in("user_id", [...allowed.keys()]);
-  for (const b of (bans as any[]) || []) {
-    if (!b.until || new Date(b.until) > new Date()) allowed.delete(b.user_id);
-  }
-  if (allowed.size === 0) return json({ sent: 0 });
-
-  // ── устройства ────────────────────────────────────────────────────────────
-  const { data: subs } = await admin
-    .from("push_subscriptions")
-    .select("user_id, endpoint, p256dh, auth_key, kind")
-    .in("user_id", [...allowed.keys()]);
-
-  const list = ((subs as any[]) || []) as Target[];
-  if (list.length === 0) return json({ sent: 0 });
-
-  // ── отправка ──────────────────────────────────────────────────────────────
-  let sent = 0;
-  let dropped = 0;
-
-  const bodyFor = (userId: string) =>
-    isCall ? text : allowed.get(userId)?.preview !== false && text ? text : "Новое сообщение";
-
-  const dropDead = async (endpoint: string) => {
-    dropped++;
-    await admin.rpc("drop_dead_subscription", { _endpoint: endpoint }).then(() => {});
-  };
-
-  // браузеры
-  const web = list.filter((s) => s.kind !== "expo" && s.p256dh && s.auth_key);
-  const webJobs = !webPushReady
-    ? []
-    : web.map(async (s) => {
-        const payload = JSON.stringify({
-          type: isCall ? "call" : "message",
-          title,
-          body: bodyFor(s.user_id),
-          url: "/",
-          chatId: chatIdForTap || undefined,
-          tag: isCall ? "nova-call" : `nova-msg-${s.user_id}`,
-        });
-        try {
-          await webpush.sendNotification(
-            { endpoint: s.endpoint, keys: { p256dh: s.p256dh!, auth: s.auth_key! } },
-            payload,
-            { TTL: isCall ? 45 : 86400, urgency: isCall ? "high" : "normal" }
-          );
-          sent++;
-        } catch (err: any) {
-          const code = err?.statusCode;
-          // 404/410 — браузер отозвал подписку, убираем её
-          if (code === 404 || code === 410) await dropDead(s.endpoint);
-        }
-      });
-
-  // телефоны: Expo принимает до 100 уведомлений за один запрос
-  const phones = list.filter((s) => s.kind === "expo");
-  const phoneJobs: Promise<void>[] = [];
-  for (let i = 0; i < phones.length; i += 100) {
-    const chunk = phones.slice(i, i + 100);
-    phoneJobs.push(
-      (async () => {
-        const messages = chunk.map((s) => ({
-          to: s.endpoint,
-          title,
-          body: bodyFor(s.user_id),
-          sound: "default",
-          priority: "high",
-          ttl: isCall ? 45 : 86400,
-          channelId: isCall ? "calls" : "messages",
-          data: { type: isCall ? "call" : "message", chatId: chatIdForTap || undefined },
-        }));
-        try {
-          const res = await fetch(EXPO_PUSH_URL, {
-            method: "POST",
-            headers: {
-              Accept: "application/json",
-              "Content-Type": "application/json",
-              ...(EXPO_ACCESS_TOKEN ? { Authorization: `Bearer ${EXPO_ACCESS_TOKEN}` } : {}),
-            },
-            body: JSON.stringify(messages),
-          });
-          const out: any = await res.json().catch(() => null);
-          const tickets: any[] = Array.isArray(out?.data) ? out.data : [];
-          for (let k = 0; k < chunk.length; k++) {
-            const t = tickets[k];
-            if (t?.status === "ok") sent++;
-            // DeviceNotRegistered — приложение удалено или токен устарел
-            else if (t?.details?.error === "DeviceNotRegistered") await dropDead(chunk[k].endpoint);
-          }
-        } catch {
-          /* не шумим: уведомление — приятное дополнение */
-        }
-      })()
-    );
-  }
-
-  await Promise.all([...webJobs, ...phoneJobs]);
-
-  return json({ sent, dropped });
+  return json(await deliver(admin, { recipients, title, text, chatIdForTap, isCall, skipId: me.id }));
 });

@@ -1,6 +1,6 @@
-/** Avix — внутренняя валюта AVYRON. Её дают за призовые места в сезонах, а меняют на Pro.
- *  Цены проверяет сервер (функция avix_price в supabase/seasons.sql): меняете здесь — меняйте и там. */
-import { PrizeStep, SeasonKind } from "../types";
+/** Avix — внутренняя валюта AVYRON. Её дают за призовые места в соревнованиях, а меняют на Pro.
+ *  Цены проверяет сервер (функция avix_price в supabase/avix.sql): меняете здесь — меняйте и там. */
+import { PrizeStep, TourneyGame, TourneyKind } from "../types";
 
 export const AVIX = "Avix";
 
@@ -21,7 +21,7 @@ export const AVIX_PACKS: AvixPack[] = [
 /** «100 Avix» без склонений: название валюты не меняется по падежам. */
 export const avixText = (n: number) => `${n.toLocaleString("ru-RU")} ${AVIX}`;
 
-/** Сколько осталось до конца сезона по серверному времени: «6 дн 4 ч», «3 ч 12 мин», «41 мин». */
+/** Сколько осталось до срока по серверному времени: «6 дн 4 ч», «3 ч 12 мин», «41 мин». */
 export const leftText = (endsAt: string, nowAt: string, tickMs = 0): string => {
   const ms = Math.max(0, new Date(endsAt).getTime() - new Date(nowAt).getTime() - tickMs);
   const min = Math.floor(ms / 60000);
@@ -42,33 +42,40 @@ export const prizeText = (p: { tier?: string | null; days?: number | null; avix?
   return parts.length ? parts.join(" + ") : "—";
 };
 
-/** Названия видов соревнований. Длительность и пороги задаёт сервер (season_rules в supabase/seasons.sql). */
-export const SEASON_KINDS: Record<SeasonKind, { title: string; adj: string; days: number; color: string }> = {
-  biweek: { title: "Двухнедельное соревнование", adj: "двухнедельного", days: 14, color: "#7C3AED" },
-  month: { title: "Месячное соревнование", adj: "месячного", days: 30, color: "#F59E0B" },
+/** Названия видов соревнований. Сроки и призы задаёт сервер (tourney_plan, tourney_hours в supabase/tournaments.sql). */
+export const TOURNEY_KINDS: Record<TourneyKind, { title: string; adj: string; color: string; colors: [string, string, string] }> = {
+  biweek: { title: "Двухнедельное соревнование", adj: "двухнедельного", color: "#7C3AED", colors: ["#F59E0B", "#EC4899", "#7C3AED"] },
+  month: { title: "Месячное соревнование", adj: "месячного", color: "#F59E0B", colors: ["#FBBF24", "#F97316", "#DB2777"] },
 };
 
+/** Игры турнира: только на двоих. */
+export const TOURNEY_GAMES: TourneyGame[] = ["chess", "battleship", "tictactoe", "pool"];
+
+/** Минимум человек в игре и сколько длится запись: те же числа, что на сервере. */
+export const TOURNEY_MIN = 6;
+export const TOURNEY_SIGNUP_DAYS = 5;
+
 export interface PrizeLine {
-  /** «1», «2» или «4–10» */
+  /** «1 место», «3–4 места» */
   label: string;
-  /** первое место группы: по нему красим медаль */
-  first: number;
+  /** место из плана: по нему красим медаль (1, 2, 3 или 5) */
+  place: number;
   text: string;
 }
 
-/** Сжимает план призов: подряд идущие места с одинаковым призом сливаются («4–10 места: 150 Avix»). */
-export const planLines = (plan: PrizeStep[] | null | undefined): PrizeLine[] => {
-  const out: PrizeLine[] = [];
-  let lastEnd = 0;
-  for (const step of [...(plan || [])].sort((a, b) => a.place - b.place)) {
-    const text = prizeText(step);
-    const prev = out[out.length - 1];
-    if (prev && prev.text === text && step.place === lastEnd + 1) {
-      prev.label = `${prev.first}–${step.place}`;
-    } else {
-      out.push({ label: String(step.place), first: step.place, text });
-    }
-    lastEnd = step.place;
-  }
-  return out;
+const PLACE_LABELS: Record<number, string> = { 1: "1 место", 2: "2 место", 3: "3–4 места", 5: "5–8 места" };
+
+/** План призов турнира по строкам: «1 место: Premium на 30 дн + 1 000 Avix». */
+export const planLines = (plan: PrizeStep[] | null | undefined): PrizeLine[] =>
+  [...(plan || [])]
+    .sort((a, b) => a.place - b.place)
+    .map((s) => ({ label: PLACE_LABELS[s.place] || `${s.place} место`, place: s.place, text: prizeText(s) }));
+
+/** Название раунда по номеру и числу раундов: «Финал», «Полуфинал», «Четвертьфинал», «Раунд 1». */
+export const roundName = (round: number, rounds: number): string => {
+  const left = rounds - round;
+  return left === 0 ? "Финал" : left === 1 ? "Полуфинал" : left === 2 ? "Четвертьфинал" : `Раунд ${round}`;
 };
+
+/** «осталось 3 ч 20 мин» от текущего времени до срока. */
+export const tourneyLeft = (iso: string | null | undefined, nowAt: string, tickMs = 0): string => (iso ? leftText(iso, nowAt, tickMs) : "");

@@ -9,7 +9,7 @@ import { BottomSheet } from "../components/BottomSheet";
 import { IconButton } from "../components/IconButton";
 import { PressableScale } from "../components/PressableScale";
 import { ReportsPanel } from "../components/ReportsPanel";
-import { AdminSeasonPanel } from "../components/AdminSeasonPanel";
+import { AdminTourneyPanel } from "../components/AdminTourneyPanel";
 import { ProfileBadges, RolePill, TierPill } from "../components/Badges";
 import { SearchBar } from "../components/SearchBar";
 import { useTheme } from "../theme/ThemeContext";
@@ -201,7 +201,7 @@ export const AdminScreen: React.FC<Props> = ({ onClose }) => {
       </View>
 
       {tab === "games" && isOwner ? (
-        <AdminSeasonPanel />
+        <AdminTourneyPanel />
       ) : tab === "reports" ? (
         <ReportsPanel onOpenUser={openReportedUser} onOpenCount={setOpenReports} />
       ) : (

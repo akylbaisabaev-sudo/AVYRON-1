@@ -32,6 +32,8 @@ import { onPushOpen } from "./lib/push";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { IosInstallHint } from "./components/IosInstallHint";
 import { installIosViewportFix } from "./lib/iosViewport";
+import { useTourneyHeartbeat } from "./lib/tourneyHeartbeat";
+import { gameMeta } from "./lib/games";
 
 const WebGlobalStyles: React.FC = () => {
   const { c } = useTheme();
@@ -92,6 +94,8 @@ const MainNavigator: React.FC = () => {
   const [settingsSection, setSettingsSection] = useState<SettingsSection | null>(null);
   const { startCall, call } = useCall();
   const { showToast } = useToast();
+  // соревнование: сверяем сроки и просим выбрать другую игру, если выбранная отменена
+  useTourneyHeartbeat(user?.id, (kind) => showToast(`Игра «${gameMeta(kind).title}» в соревновании не состоится. Выберите другую в разделе «Играть» → «Рейтинг»`, "trophy"));
   const lastChat = useRef<Chat | null>(null);
   if (activeChat) lastChat.current = activeChat;
   /** насколько открыт чат (0→1): список под ним уезжает влево вместе с ним */

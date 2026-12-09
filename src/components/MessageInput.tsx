@@ -34,6 +34,7 @@ import { CameraSheet } from "./CameraSheet";
 import { LocationSheet } from "./LocationSheet";
 import { GamePickerSheet } from "./GamePickerSheet";
 import { GameStatsSheet } from "./GameStatsSheet";
+import { GameModal } from "./GameModal";
 import { ContactPickerSheet } from "./ContactPickerSheet";
 import { uuidv4 } from "../lib/uuid";
 import { useHotkey } from "../lib/hotkeys";
@@ -103,6 +104,8 @@ export const MessageInput = forwardRef<MessageInputHandle, Props>(({ onSend, onT
   const [contactOpen, setContactOpen] = useState(false);
   const [gameOpen, setGameOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
+  /** партия соревнования, открытая прямо из вкладки «Соревнование» (она идёт в личном чате с соперником) */
+  const [matchGame, setMatchGame] = useState<{ id: string; members: Profile[] } | null>(null);
   const [inputHeight, setInputHeight] = useState(22);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
@@ -658,7 +661,16 @@ export const MessageInput = forwardRef<MessageInputHandle, Props>(({ onSend, onT
           setTimeout(() => setStatsOpen(true), 260);
         }}
       />
-      <GameStatsSheet visible={statsOpen} onClose={() => setStatsOpen(false)} />
+      <GameStatsSheet
+        visible={statsOpen}
+        onClose={() => setStatsOpen(false)}
+        onOpenGame={(m) => {
+          setStatsOpen(false);
+          // окно игры открываем после закрытия шторки: два окна подряд на одном экране мешают друг другу
+          setTimeout(() => setMatchGame({ id: m.game_id, members: [{ ...(user as Profile), id: user?.id || "" }, { id: m.opponent.id, username: m.opponent.username || "", display_name: m.opponent.display_name, avatar_url: m.opponent.avatar_url }] }), 260);
+        }}
+      />
+      <GameModal gameId={matchGame?.id || null} myId={user?.id} members={matchGame?.members || []} onClose={() => setMatchGame(null)} />
     </View>
   );
 });

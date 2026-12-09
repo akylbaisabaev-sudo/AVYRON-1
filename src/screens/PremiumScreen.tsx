@@ -253,7 +253,7 @@ export const PremiumScreen: React.FC<Props> = ({ onClose }) => {
           ))}
         </View>
 
-        {/* Обмен Avix на Pro: валюту дают за призовые места в сезонах игр */}
+        {/* Обмен Avix на Pro: валюту дают за призовые места в соревнованиях по играм */}
         {balance != null && (
           <View style={[styles.shop, { backgroundColor: c.surface }]}>
             <View style={styles.shopHead}>
@@ -263,7 +263,7 @@ export const PremiumScreen: React.FC<Props> = ({ onClose }) => {
               <View style={styles.featureText}>
                 <Text style={[styles.featureTitle, { color: c.text }]}>{AVIX}</Text>
                 <Text style={[styles.featureDesc, { color: c.textSecondary }]}>
-                  Награда за призовые места в сезонах игр. Меняйте на Pro. Если у вас Premium, срок продлится, а тариф останется Premium.
+                  Награда за призовые места в соревнованиях по играм. Меняйте на Pro. Если у вас Premium, срок продлится, а тариф останется Premium.
                 </Text>
               </View>
             </View>
@@ -323,7 +323,7 @@ export const PremiumScreen: React.FC<Props> = ({ onClose }) => {
             <View style={styles.featureText}>
               <Text style={[styles.featureTitle, { color: c.text }]}>Ранний доступ</Text>
               <Text style={[styles.featureDesc, { color: c.textSecondary }]}>
-                Подписка за деньги пока не продаётся. Pro можно получить за Avix, выиграв призовое место в сезоне игр, а Premium выдаёт команда AVYRON. Когда появится оформление, оно будет прямо здесь.
+                Подписка за деньги пока не продаётся. Pro можно получить за Avix, заняв призовое место в соревновании по играм, а Premium выдаёт команда AVYRON. Когда появится оформление, оно будет прямо здесь.
               </Text>
             </View>
           </View>

@@ -7,7 +7,8 @@ import { useTheme } from "../theme/ThemeContext";
 import { BottomSheet } from "./BottomSheet";
 import { PressableScale } from "./PressableScale";
 import { GameIcon } from "./GameIcon";
-import { useSeason } from "./SeasonPanel";
+import { useTourney } from "./TournamentPanel";
+import { TOURNEY_KINDS } from "../lib/avix";
 import { GAMES, GameMeta, SOON_GAMES } from "../lib/games";
 import { FONT_DISPLAY } from "../lib/anim";
 import { hapticTap } from "../lib/haptics";
@@ -35,7 +36,7 @@ const gamesWord = (n: number) => (n === 1 ? "игра" : n >= 2 && n <= 4 ? "и�
 export const GamePickerSheet: React.FC<Props> = ({ visible, onClose, onPick, group = true, onOpenStats }) => {
   const { c } = useTheme();
   const [filter, setFilter] = useState<Filter>("all");
-  const season = useSeason(visible && !!onOpenStats);
+  const tourney = useTourney(visible && !!onOpenStats);
   const ready = GAMES.filter((g) => g.ready && (group || !g.groupOnly));
   const isDuo = (g: GameMeta) => g.who === "2 игрока";
   const list = ready.filter((g) => filter === "all" || (filter === "duo" ? isDuo(g) : !isDuo(g)));
@@ -75,42 +76,59 @@ export const GamePickerSheet: React.FC<Props> = ({ visible, onClose, onPick, gro
         <Text style={{ color: c.textSecondary, fontSize: 14.5, lineHeight: 20, marginTop: 4 }}>Выберите игру и позовите собеседников прямо в чате</Text>
 
 
-        {!!onOpenStats && !!season.info && (
-          <PressableScale
-            scaleTo={0.98}
-            onPress={() => {
-              hapticTap();
-              onOpenStats();
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={season.info.active ? `Соревнование ${season.info.id}, осталось ${season.left}` : "Соревнования, скоро новое"}
-            containerStyle={{ marginTop: 16 }}
-            style={styles.season}
-          >
-            <LinearGradient
-              colors={!season.info.active ? ["#475569", "#6D28D9"] : season.info.kind === "month" ? ["#FBBF24", "#F97316", "#DB2777"] : ["#F59E0B", "#EC4899", "#7C3AED"]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={StyleSheet.absoluteFill}
-            />
-            <Ionicons name="trophy" size={26} color="#fff" />
-            <View style={{ flex: 1, marginLeft: 12 }}>
-              <Text maxFontSizeMultiplier={1.2} style={{ color: "#fff", fontWeight: "800", fontSize: 15 }}>
-                {season.info.active
-                  ? `${season.info.kind === "month" ? "Месячное" : "Двухнедельное"} соревнование: осталось ${season.left}`
-                  : "Скоро новое соревнование"}
-              </Text>
-              <Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ color: "rgba(255,255,255,0.92)", fontSize: 12.5, marginTop: 2 }}>
-                {!season.info.active
-                  ? "Призы: Premium, Pro и Avix. Посмотрите правила"
-                  : season.info.my.points > 0
-                    ? `Вы ${season.info.my.place ? `на ${season.info.my.place} месте, ` : ""}${season.info.my.points} очков`
-                    : "Призы: Premium, Pro и Avix. Сыграйте партию!"}
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={20} color="#fff" />
-          </PressableScale>
-        )}
+        {!!onOpenStats && !!tourney.info && (() => {
+          const t = tourney.info;
+          const live = t.active && !!t.status;
+          const my = t.my;
+          const title = !live
+            ? "Скоро новое соревнование"
+            : t.status === "signup"
+              ? `Идёт запись на соревнование: ещё ${tourney.left(t.signup_ends_at)}`
+              : t.status === "repick"
+                ? my?.orphan
+                  ? "Выберите другую игру: ваша отменена"
+                  : `Повторный выбор игры: ещё ${tourney.left(t.repick_ends_at)}`
+                : my?.match
+                  ? "Ваш матч в соревновании готов"
+                  : "Идёт турнир соревнования";
+          const sub = !live
+            ? "Турнир на вылет, призы: Premium, Pro и Avix"
+            : t.status === "signup"
+              ? my
+                ? "Вы записаны, игру можно сменить"
+                : "Выберите игру и участвуйте"
+              : t.status === "repick"
+                ? "Выберите из игр, которые состоятся"
+                : my?.match
+                  ? `Соперник: ${my.match.opponent.display_name}. Играть`
+                  : "Сетка и призы";
+          const hot = live && (my?.orphan || !!my?.match);
+          return (
+            <PressableScale
+              scaleTo={0.98}
+              onPress={() => {
+                hapticTap();
+                onOpenStats();
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={title}
+              containerStyle={{ marginTop: 16 }}
+              style={styles.season}
+            >
+              <LinearGradient colors={!live ? ["#475569", "#6D28D9"] : hot ? ["#16A34A", "#0D9488"] : TOURNEY_KINDS[t.kind || "biweek"].colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+              <Ionicons name="trophy" size={26} color="#fff" />
+              <View style={{ flex: 1, marginLeft: 12 }}>
+                <Text maxFontSizeMultiplier={1.2} style={{ color: "#fff", fontWeight: "800", fontSize: 15 }}>
+                  {title}
+                </Text>
+                <Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ color: "rgba(255,255,255,0.92)", fontSize: 12.5, marginTop: 2 }}>
+                  {sub}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color="#fff" />
+            </PressableScale>
+          );
+        })()}
 
         <View style={styles.chips}>
           {FILTERS.map((f) => {

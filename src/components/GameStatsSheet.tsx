@@ -2,14 +2,14 @@ import React, { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
-import { GameKind, GameStat, LeaderRow } from "../types";
+import { GameKind, GameStat, LeaderRow, TourneyMatchMine } from "../types";
 import { useTheme } from "../theme/ThemeContext";
 import { useAuth } from "../context/AuthContext";
 import { BottomSheet } from "./BottomSheet";
 import { PressableScale } from "./PressableScale";
 import { Avatar } from "./Avatar";
 import { GameIcon } from "./GameIcon";
-import { SeasonPanel } from "./SeasonPanel";
+import { TournamentPanel } from "./TournamentPanel";
 import * as api from "../lib/api";
 import { GAMES, gameMeta } from "../lib/games";
 import { ACHIEVEMENTS, isRatedKind, ratingTitle, RATED_KINDS } from "../lib/gameStats";
@@ -19,6 +19,8 @@ import { hapticTap } from "../lib/haptics";
 interface Props {
   visible: boolean;
   onClose: () => void;
+  /** сыграть партию соревнования: окно игры открывает родитель, когда эта шторка закроется */
+  onOpenGame?: (m: TourneyMatchMine) => void;
 }
 
 type Tab = "season" | "me" | "top";
@@ -29,7 +31,7 @@ const BOARDS: { key: Board; label: string }[] = [{ key: "all", label: "Все и
 const winsWord = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? "победа" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "победы" : "побед");
 
 /** «Рейтинг и достижения»: мои результаты по играм, значки и таблица лидеров. */
-export const GameStatsSheet: React.FC<Props> = ({ visible, onClose }) => {
+export const GameStatsSheet: React.FC<Props> = ({ visible, onClose, onOpenGame }) => {
   const { c } = useTheme();
   const { user } = useAuth();
   const [tab, setTab] = useState<Tab>("season");
@@ -110,16 +112,16 @@ export const GameStatsSheet: React.FC<Props> = ({ visible, onClose }) => {
     <BottomSheet visible={visible} onClose={onClose} heightRatio={0.92}>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Text maxFontSizeMultiplier={1.2} style={{ color: c.text, fontFamily: FONT_DISPLAY, fontSize: 26, lineHeight: 32 }}>
-          Рейтинг и сезон
+          Рейтинг и соревнования
         </Text>
         <View style={[styles.segWrap, { backgroundColor: c.surfaceAlt }]}>
-          {seg("season", "Сезон")}
+          {seg("season", "Турнир")}
           {seg("me", "Результаты")}
           {seg("top", "Лидеры")}
         </View>
 
         {tab === "season" ? (
-          <SeasonPanel active={visible} />
+          <TournamentPanel active={visible} onOpenGame={onOpenGame} />
         ) : tab === "me" ? (
           <>
             <View style={styles.hero}>

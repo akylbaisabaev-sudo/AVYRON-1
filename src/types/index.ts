@@ -201,74 +201,144 @@ export interface LeaderRow {
   won: number;
 }
 
-/** Сезон соревнований (supabase/seasons.sql). */
-export interface SeasonTop {
-  place: number;
-  user_id: string;
-  display_name: string;
-  username: string | null;
-  avatar_url: string | null;
-  points: number;
-  wins: number;
-  games: number;
-  /** сыграно достаточно, чтобы претендовать на приз */
-  eligible: boolean;
-}
-export interface SeasonPrizeRow {
-  place: number;
-  user_id: string;
-  display_name: string;
-  avatar_url: string | null;
-  points: number;
-  tier: PremiumTier | null;
-  days: number | null;
-  avix: number | null;
-}
+/** Соревнования-турниры (supabase/tournaments.sql). */
 /** Вид соревнования: двухнедельное или месячное. */
-export type SeasonKind = "biweek" | "month";
-/** Один шаг плана призов: за какое место что дают (подписка и/или Avix). Список приходит с сервера (season_plan). */
+export type TourneyKind = "biweek" | "month";
+/** В турнире играют только в игры один на один. */
+export type TourneyGame = "chess" | "battleship" | "tictactoe" | "pool";
+/** signup — запись, repick — повторный выбор игры, playing — идут матчи, finished / cancelled — закончено. */
+export type TourneyStatus = "signup" | "repick" | "playing" | "finished" | "cancelled";
+/** Один шаг плана призов: за какое место что дают (подписка и/или Avix). Список приходит с сервера (tourney_plan). */
 export interface PrizeStep {
+  /** 1 — победитель, 2 — финалист, 3 — проигравшие в полуфинале (3–4 места), 5 — проигравшие в четвертьфинале (5–8 места) */
   place: number;
   tier?: PremiumTier | null;
   days?: number | null;
   avix?: number | null;
 }
-export interface SeasonInfo {
+export interface TourneyPerson {
+  id: string;
+  display_name: string;
+  username: string | null;
+  avatar_url: string | null;
+}
+export interface TourneyGameInfo {
+  kind: TourneyGame;
+  players: number;
+  /** набралось ли достаточно людей, чтобы игра состоялась */
+  viable: boolean;
+  bracket: { status: "playing" | "done" | "cancelled"; rounds: number; players: number; champion: string | null } | null;
+}
+export interface TourneyMatchMine {
+  id: number;
+  game_id: string;
+  game_kind: TourneyGame;
+  round: number;
+  rounds: number;
+  deadline: string;
+  opponent: TourneyPerson;
+}
+export interface TourneyMine {
+  game_kind: TourneyGame;
+  /** игра отменена (мало людей): нужно выбрать другую */
+  orphan: boolean;
+  /** партия, которую нужно сыграть сейчас */
+  match?: TourneyMatchMine | null;
+  /** прошли дальше и ждёте соперника из другой пары */
+  waiting?: boolean;
+  /** занятое место, если уже выбыли с призом: 1, 2, 3 (3–4) или 5 (5–8) */
+  place?: number | null;
+}
+export interface TourneyChampion {
+  game_kind: TourneyGame;
+  user_id: string;
+  display_name: string;
+  username: string | null;
+  avatar_url: string | null;
+}
+export interface TourneyInfo {
   /** идёт ли сейчас соревнование: его запускает владелец, само оно не начинается */
   active: boolean;
-  id: number | null;
-  kind: SeasonKind | null;
-  starts_at: string | null;
-  ends_at: string | null;
   /** время сервера: по нему считаем, сколько осталось, чтобы не зависеть от часов телефона */
   now: string;
-  /** пороги допуска к призу и лимит партий с одним соперником (null, если соревнования нет) */
-  rules: { min_games: number; min_opps: number; pair_cap: number } | null;
-  /** призы идущего соревнования */
+  id: number | null;
+  kind: TourneyKind | null;
+  status: TourneyStatus | null;
+  signup_ends_at: string | null;
+  repick_ends_at: string | null;
+  started_at: string | null;
+  round_hours: number | null;
+  /** призы идущего соревнования (за каждую игру) */
   plan: PrizeStep[] | null;
+  /** минимум человек в одной игре */
+  min_players: number;
+  games: TourneyGameInfo[];
+  my: TourneyMine | null;
+  last: { id: number; kind: TourneyKind; status: "finished" | "cancelled"; closed_at: string | null; reason: string | null; champions: TourneyChampion[] } | null;
   /** призы обоих видов: показываем, пока соревнования нет */
-  plans: Record<SeasonKind, PrizeStep[]>;
-  my: { points: number; games: number; wins: number; opponents: number; place: number | null; eligible: boolean };
-  top: SeasonTop[];
-  last: SeasonPrizeRow[];
-  last_id: number | null;
-  last_kind: SeasonKind | null;
+  plans: Record<TourneyKind, PrizeStep[]>;
+  /** часов на одну партию */
+  hours: Record<TourneyKind, number>;
+  /** сколько уведомлений ждут отправки: тогда просим сервер их разослать */
+  pending_notices: number;
 }
-/** Для панели владельца (admin_season_overview). */
-export interface AdminSeasonOverview {
-  active: { id: number; kind: SeasonKind; starts_at: string; ends_at: string; now: string; players: number; eligible: number } | null;
-  plans: Record<SeasonKind, PrizeStep[]>;
-  rules: Record<SeasonKind, { days: number; min_games: number; min_opps: number; pair_cap: number }>;
-  history: { id: number; kind: SeasonKind; starts_at: string; closed_at: string | null; winners: number }[];
+export interface TourneyBracketMatch {
+  round: number;
+  slot: number;
+  status: "waiting" | "playing" | "done" | "bye";
+  p1: string | null;
+  p2: string | null;
+  winner: string | null;
+  deadline: string | null;
 }
-export interface SeasonPrizeNote {
-  season_id: number;
-  kind?: SeasonKind;
+export interface TourneyBracket {
+  tournament_id: number;
+  game_kind: TourneyGame;
+  status: "playing" | "done" | "cancelled";
+  rounds: number;
+  players: number;
+  champion: string | null;
+  matches: TourneyBracketMatch[];
+  people: Record<string, { display_name: string; username: string | null; avatar_url: string | null }>;
+}
+/** Для панели владельца (admin_tourney_overview). */
+export interface AdminTourneyOverview {
+  active: {
+    id: number;
+    kind: TourneyKind;
+    status: TourneyStatus;
+    created_at: string;
+    signup_ends_at: string;
+    repick_ends_at: string | null;
+    started_at: string | null;
+    round_hours: number;
+    plan: PrizeStep[];
+    total: number;
+    games: { kind: TourneyGame; players: number; viable: boolean; bracket_status: string | null; rounds: number | null; matches_left: number }[];
+  } | null;
+  now: string;
+  min_players: number;
+  plans: Record<TourneyKind, PrizeStep[]>;
+  hours: Record<TourneyKind, number>;
+  history: {
+    id: number;
+    kind: TourneyKind;
+    status: "finished" | "cancelled";
+    created_at: string;
+    closed_at: string | null;
+    reason: string | null;
+    players: number;
+    champions: { game_kind: TourneyGame; display_name: string; username: string | null }[];
+  }[];
+}
+export interface TourneyPrizeNote {
+  tournament_id: number;
+  kind: TourneyKind;
+  game_kind: TourneyGame;
   place: number;
   tier: PremiumTier | null;
   days: number | null;
   avix: number | null;
-  points: number;
 }
 
 /** sent = ✓, delivered = ✓✓ (grey), read = ✓✓ (coloured), failed = не отправлено */

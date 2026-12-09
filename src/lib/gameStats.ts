@@ -30,7 +30,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { code: "chess_mate", title: "Мат!", text: "Поставить мат в шахматах", icon: "extension-puzzle", color: "#F59E0B" },
   { code: "sea_wolf", title: "Морской волк", text: "5 побед в морском бое", icon: "boat", color: "#0EA5E9" },
   { code: "party_soul", title: "Душа компании", text: "10 партий в играх для компании", icon: "people", color: "#EC4899" },
-  { code: "season_winner", title: "Победитель сезона", text: "Занять 1 место в соревновании AVYRON", icon: "podium", color: "#F59E0B" },
+  { code: "season_winner", title: "Победитель соревнования", text: "Выиграть соревнование AVYRON: стать чемпионом в своей игре", icon: "podium", color: "#F59E0B" },
   { code: "month_champion", title: "Чемпион месяца", text: "Выиграть месячное соревнование", icon: "star", color: "#DB2777" },
 ];
 

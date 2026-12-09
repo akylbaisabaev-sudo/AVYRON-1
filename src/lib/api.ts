@@ -1,5 +1,5 @@
 import { isSupabaseConfigured, supabase } from "./supabase";
-import { AdminReport, AdminSeasonOverview, AdminStats, AdminUser, BlockedUser, Chat, DeviceRecord, ForwardedFrom, Game, GameKind, GameResultRow, GameStat, LeaderRow, Message, PremiumTier, Profile, ReportReason, ReportStatus, ReportTarget, SeasonInfo, SeasonKind, SeasonPrizeNote, Story, StoryMedia } from "../types";
+import { AdminReport, AdminStats, AdminUser, BlockedUser, Chat, DeviceRecord, ForwardedFrom, Game, GameKind, GameResultRow, GameStat, LeaderRow, Message, PremiumTier, Profile, ReportReason, ReportStatus, ReportTarget, Story, StoryMedia, TourneyBracket, TourneyGame, TourneyInfo, TourneyKind, TourneyPrizeNote, AdminTourneyOverview } from "../types";
 import { BanStatus } from "./device";
 import { DEMO_CONTACTS, DEMO_USER } from "./mockData";
 
@@ -883,38 +883,63 @@ export const gameLeaderboard = async (kind: GameKind | null, limit = 30): Promis
   if (error) return [];
   return (data as LeaderRow[]) || [];
 };
-// Сезоны и Avix (supabase/seasons.sql). Если файл ещё не выполнен на сервере, вместо ошибки получаем пустой ответ.
-export const seasonCurrent = async (): Promise<SeasonInfo | null> => {
+// Соревнования-турниры (supabase/tournaments.sql) и Avix (supabase/avix.sql). Если файл ещё не выполнен на сервере, вместо ошибки получаем пустой ответ.
+/** Состояние соревнования. Заодно двигает сроки на сервере: закрывает запись, запускает матчи, засчитывает неявки. */
+export const tourneyCurrent = async (): Promise<TourneyInfo | null> => {
   if (!isSupabaseConfigured) return null;
-  const { data, error } = await supabase.rpc("season_current");
+  const { data, error } = await supabase.rpc("tourney_current");
   if (error || !data) return null;
-  return data as SeasonInfo;
+  return data as TourneyInfo;
 };
-/** Панель владельца: запуск, завершение и отмена соревнований (supabase/seasons.sql, раздел 8). */
-export const adminSeasonOverview = async (): Promise<AdminSeasonOverview> => {
-  const { data, error } = await supabase.rpc("admin_season_overview");
+/** Записаться на соревнование в выбранной игре (или перейти в другую). Возвращает свежее состояние. */
+export const tourneyJoin = async (game: TourneyGame): Promise<TourneyInfo> => {
+  const { data, error } = await supabase.rpc("tourney_join", { _game: game });
+  if (error) throw new Error(error.message || "Не удалось записаться");
+  return data as TourneyInfo;
+};
+export const tourneyLeave = async (): Promise<TourneyInfo> => {
+  const { data, error } = await supabase.rpc("tourney_leave");
+  if (error) throw new Error(error.message || "Не получилось отказаться");
+  return data as TourneyInfo;
+};
+export const tourneyBracket = async (game: TourneyGame, tourneyId?: number | null): Promise<TourneyBracket | null> => {
+  if (!isSupabaseConfigured) return null;
+  const { data, error } = await supabase.rpc("tourney_bracket", { _game: game, _tid: tourneyId ?? null });
+  if (error || !data) return null;
+  return data as TourneyBracket;
+};
+/** Просит сервер разослать накопившиеся уведомления турнира (Edge Function notify, тип «tournament»). */
+export const tourneyPush = async (): Promise<void> => {
+  if (!isSupabaseConfigured) return;
+  try {
+    await supabase.functions.invoke("notify", { body: { type: "tournament" } });
+  } catch {
+    /* уведомление — приятное дополнение, ошибки молча пропускаем */
+  }
+};
+export const tourneyPrizesUnseen = async (): Promise<TourneyPrizeNote[]> => {
+  if (!isSupabaseConfigured) return [];
+  const { data, error } = await supabase.rpc("tourney_prizes_unseen");
+  if (error) return [];
+  return (data as TourneyPrizeNote[]) || [];
+};
+export const tourneyPrizesSeen = async (): Promise<void> => {
+  if (!isSupabaseConfigured) return;
+  await supabase.rpc("tourney_prizes_seen");
+};
+/** Панель владельца: запуск и отмена соревнований (supabase/tournaments.sql, раздел 7). */
+export const adminTourneyOverview = async (): Promise<AdminTourneyOverview> => {
+  const { data, error } = await supabase.rpc("admin_tourney_overview");
   if (error) throw new Error(error.message || "Не удалось загрузить соревнования");
-  return data as AdminSeasonOverview;
+  return data as AdminTourneyOverview;
 };
-export const adminSeasonStart = async (kind: SeasonKind): Promise<void> => {
-  const { error } = await supabase.rpc("admin_season_start", { _kind: kind });
+export const adminTourneyStart = async (kind: TourneyKind): Promise<void> => {
+  const { error } = await supabase.rpc("admin_tourney_start", { _kind: kind });
   if (error) throw new Error(error.message || "Не удалось запустить соревнование");
 };
-/** award = true: подвести итоги и выдать призы; false: отменить без призов. Возвращает, сколько призов выдано. */
-export const adminSeasonFinish = async (award: boolean): Promise<number> => {
-  const { data, error } = await supabase.rpc("admin_season_finish", { _award: award });
-  if (error) throw new Error(error.message || "Не удалось завершить соревнование");
-  return Number(data) || 0;
-};
-export const seasonPrizesUnseen = async (): Promise<SeasonPrizeNote[]> => {
-  if (!isSupabaseConfigured) return [];
-  const { data, error } = await supabase.rpc("season_prizes_unseen");
-  if (error) return [];
-  return (data as SeasonPrizeNote[]) || [];
-};
-export const seasonPrizesSeen = async (): Promise<void> => {
-  if (!isSupabaseConfigured) return;
-  await supabase.rpc("season_prizes_seen");
+export const adminTourneyCancel = async (): Promise<void> => {
+  const { error } = await supabase.rpc("admin_tourney_cancel");
+  if (error) throw new Error(error.message || "Не удалось отменить соревнование");
 };
 export const avixBalance = async (): Promise<number | null> => {
   if (!isSupabaseConfigured) return null;
